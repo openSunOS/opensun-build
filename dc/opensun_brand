@@ -30,6 +30,10 @@ grep -q '^loader_menu_title=' "$conf" 2>/dev/null ||
 	print 'loader_menu_title="OpenSun 2026.1"' >> "$conf"
 grep -q '^loader_brand=' "$conf" 2>/dev/null ||
 	print 'loader_brand="opensun"' >> "$conf"
+# The brand is 9 rows x 71 columns: move the menu below it and drop the
+# right-hand illumos orb logo, which would overlap it.
+grep -q '^loader_menu_y=' "$conf" 2>/dev/null || print 'loader_menu_y="11"' >> "$conf"
+grep -q '^loader_logo=' "$conf" 2>/dev/null || print 'loader_logo="none"' >> "$conf"
 # Installer UI text (text-install is OpenIndiana userland; its "OpenIndiana"
 # occurrences are display strings and comments only, checked against
 # slim_source c19616d). Stale bytecode is removed so the edited source is used.
