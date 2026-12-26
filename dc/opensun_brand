@@ -40,5 +40,24 @@ for f in "$PKG_IMG_PATH/usr/sbin/text-mode-menu" "$ti"/__init__.py \
 	print "  rebranded ${f#$PKG_IMG_PATH}"
 done
 [[ -n $ti ]] && rm -f "$ti"/__pycache__/__init__.*.pyc "$ti"/__pycache__/partition_edit_screen.*.pyc
+# Installer defaults: boot environment name and hostname (slim_source
+# install_profile.py DEFAULT_BE_NAME, system_info.py DEFAULT_HOSTNAME). ict.py
+# rewrites the live hostname in dumpadm.conf to the chosen one; the live
+# hostname is now "opensun" (dc/opensun_ba).
+oi=${ti%/text_install}
+for f in "$oi"/profile/install_profile.py:DEFAULT_BE_NAME \
+    "$oi"/profile/system_info.py:DEFAULT_HOSTNAME; do
+	file=${f%:*} var=${f##*:}
+	[[ -f $file ]] || { print -u2 "OpenSun: $file missing"; exit 1; }
+	/usr/gnu/bin/sed -i "s/^\( *$var = \)\"openindiana\"/\1\"opensun\"/" "$file"
+	grep -q "$var = \"opensun\"" "$file" || { print -u2 "OpenSun: $var not set in $file"; exit 1; }
+	rm -f "${file%/*}"/__pycache__/"$(basename "$file" .py)".*.pyc
+	print "  $var=opensun in ${file#$PKG_IMG_PATH}"
+done
+ict=$oi/ict.py
+if [[ -f $ict ]]; then
+	/usr/gnu/bin/sed -i "s|'sed s/openindiana/'|'sed s/opensun/'|" "$ict"
+	rm -f "$oi"/__pycache__/ict.*.pyc
+fi
 print "OpenSun: identity applied"
 exit 0

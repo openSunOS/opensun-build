@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Publish the OpenSun IPS repository as a static site on GitHub Pages, so
+# installed systems can use it as the opensun publisher without a pkg server.
+#
+#   scripts/pkgsite build     lay out out/pkg-repo/ from the build VM's repo
+#   scripts/pkgsite publish   force-push it as one commit to openSunOS/pkg-repo
+#   scripts/pkgsite check     point a scratch image in the VM at the live URL
+#
+# The pkg client (pkg(7) HTTP transport) only GETs these paths, all of which a
+# static host can serve byte-for-byte as the depot does:
+#   versions/0/  publisher/0/  <pub>/catalog/1/<part>
+#   <pub>/manifest/0/<stem>@<version>  (stem has / as %2F)  <pub>/file/1/<sha1>
+# Remote search needs a real depot and is left out of versions/0.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ssh=scripts/vmssh
+pub=opensun
+repo=/export/opensun/repo
+site=out/pkg-repo
+remote="${OPENSUN_PKG_REMOTE:-https://github.com/openSunOS/pkg-repo.git}"
+url="${OPENSUN_PKG_URL:-https://opensunos.github.io/pkg-repo/}"
+say() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
+
+# Percent-decoding for the names IPS escapes on disk (%2F %2C %3A %40 %25 ...).
+unquote() { local s="${1//+/ }"; printf '%b' "${s//%/\\x}"; }
+
+build() {
+  rm -rf "$site" "$site.tmp"; mkdir -p "$site.tmp"
+  say "fetching $repo/publisher/$pub from the build VM"
+  $ssh "cd $repo/publisher/$pub && tar cf - catalog pkg file" | tar -C "$site.tmp" -xf -
+  local p="$site/$pub"
+  mkdir -p "$p/catalog/1" "$p/manifest/0" "$p/file/1" "$site/versions/0" "$site/publisher/0" "$site/publisher/1"
+  cp "$site.tmp"/catalog/* "$p/catalog/1/"
+  find "$site.tmp/file" -type f -exec mv -t "$p/file/1/" {} +
+  local stemdir verfile stem ver n=0
+  for stemdir in "$site.tmp"/pkg/*/; do
+    stem="$(unquote "$(basename "$stemdir")")"
+    for verfile in "$stemdir"*; do
+      ver="$(unquote "$(basename "$verfile")")"
+      # Decoded path (hosts that decode %2F) ...
+      mkdir -p "$p/manifest/0/$(dirname "$stem")"
+      cp "$verfile" "$p/manifest/0/$stem@$ver"
+      # ... and the literal %2F name (hosts that keep %2F encoded).
+      [[ $stem == */* ]] && cp "$verfile" "$p/manifest/0/${stem//\//%2F}@$ver"
+      n=$((n + 1))
+    done
+  done
+  rm -rf "$site.tmp"
+  printf '%s\n' "pkg-server opensun-static" "catalog 1" "file 1" "manifest 0" \
+    "publisher 0 1" "versions 0" > "$site/versions/0/index.html"
+  cat > "$site/publisher/0/index.html" <<EOF
+{
+  "packages": [],
+  "publishers": [
+    {
+      "alias": null,
+      "name": "$pub",
+      "packages": [],
+      "repositories": [
+        {
+          "collection_type": "core",
+          "description": "OpenSun operating system packages",
+          "legal_uris": [],
+          "mirrors": [],
+          "name": "OpenSun",
+          "origins": ["$url"],
+          "refresh_seconds": 14400,
+          "registration_uri": "",
+          "related_uris": []
+        }
+      ]
+    }
+  ],
+  "version": 1
+}
+EOF
+  cp "$site/publisher/0/index.html" "$site/publisher/1/index.html"
+  touch "$site/.nojekyll"   # Jekyll would drop paths that start with _ or .
+  cat > "$site/index.html" <<EOF
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>OpenSun package repository</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="font-family: system-ui, sans-serif; max-width: 44rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5">
+<h1>OpenSun package repository</h1>
+<p>This is the IPS repository for the <code>$pub</code> publisher. It is meant for <code>pkg(1)</code>, not for browsers.</p>
+<pre>pkg set-publisher -O $url $pub</pre>
+<p>Browse packages at <a href="https://opensunos.github.io/packages/">opensunos.github.io/packages</a>.</p>
+<p>$n packages, built $(date -u +%F).</p>
+</body></html>
+EOF
+  say "built $site: $n manifests, $(ls "$p/file/1" | wc -l) files, $(du -sh "$site" | cut -f1)"
+}
+
+publish() {
+  [[ -d $site/$pub ]] || { echo "run scripts/pkgsite build first"; exit 1; }
+  # One orphan commit, force-pushed: the repository holds only the current
+  # release, so it does not grow by the full package set each time.
+  rm -rf "$site/.git"
+  git -C "$site" init -q -b main
+  git -C "$site" add -A
+  git -C "$site" -c user.name="$(git config user.name)" -c user.email="$(git config user.email)" \
+    commit -q -m "OpenSun package repository $(date -u +%FT%TZ)"
+  git -C "$site" push -q -f "$remote" main
+  say "pushed to $remote"
+}
+
+check() {
+  $ssh "rm -rf /var/tmp/pkgsite-img && pkg image-create -p $pub=$url /var/tmp/pkgsite-img >/dev/null &&
+        pkg -R /var/tmp/pkgsite-img list -af 'release/name' 'SUNWcs' &&
+        pkg -R /var/tmp/pkgsite-img install --no-index --accept release/name &&
+        cat /var/tmp/pkgsite-img/etc/release | head -1"
+}
+
+case "${1:-}" in
+  build) build ;; publish) publish ;; check) check ;;
+  *) sed -n '2,8p' "$0"; exit 2 ;;
+esac

@@ -99,6 +99,11 @@
 						".textinstall"
 					</argslist>
 				</script>
+				<script name="/usr/share/distro_const/opensun_ba">
+					<checkpoint
+						name="opensun-ba"
+						message="OpenSun boot archive identity"/>
+				</script>
 				<script name="/usr/share/distro_const/boot_archive_archive.py">
 					<checkpoint
 						name="ba-arch"
@@ -224,7 +229,7 @@
 		-->
 		<post_install_repo_default_authority>
 			<main
-				url="http://localhost:10000/"
+				url="https://opensunos.github.io/pkg-repo/"
 				authname="opensun"/>
 			<!--
 			     Uncomment before using.
@@ -260,7 +265,6 @@
 			<pkg name="pkg:/release/name"/>
 			<pkg name="pkg:/server_install"/>
 			<pkg name="pkg:/driver/storage/vioscsi"/>
-			<pkg name="pkg:/system/virtualization/open-vm-tools"/>
 			<pkg name="pkg:/system/install/text-install"/>
 			<pkg name="pkg:/system/install/media/internal"/>
 		</packages>

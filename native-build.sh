@@ -33,6 +33,17 @@ push_config() {
   say "pushed config/opensun-env.sh"
 }
 
+apply_patches() {
+  # OpenSun changes to the gate live in patches/gate/*.patch (git format), applied in
+  # order as the build user. A patch that is already applied is skipped.
+  local p
+  for p in patches/gate/*.patch; do
+    [[ -e $p ]] || continue
+    $ssh "su opensun -c 'cd $gate && t=\$(mktemp) && cat > \$t && if git apply -R --check \$t 2>/dev/null; then echo already; else git apply \$t && echo applied; fi; rm -f \$t'" < "$p" |
+      sed "s|^|$(basename "$p"): |" | tee -a "$log"
+  done
+}
+
 active() { $ssh "pgrep -u opensun -f '[n]ightly opensun.sh' >/dev/null"; }
 
 start() {
@@ -41,10 +52,14 @@ start() {
   if active; then say "nightly already running; attaching"; follow; return; fi
   preflight
   push_config
+  apply_patches
   say "launching nightly (extra='$extra')"
   $ssh -n "rm -f $gate/log/opensun.exit; su - opensun -c 'cd $gate && mkdir -p log && OPENSUN_NIGHTLY_EXTRA=$extra nohup sh -c \"ksh93 usr/src/tools/scripts/nightly opensun.sh; echo \\\$? > log/opensun.exit\" > log/opensun-nohup.out 2>&1 < /dev/null &'"
   sleep 5
-  active && say "nightly running" || { say "nightly failed to start"; $ssh "cat $gate/log/opensun-nohup.out"; return 1; }
+  if active; then say "nightly running"
+  elif rc=$($ssh "cat $gate/log/opensun.exit 2>/dev/null") && [[ -n $rc ]]; then say "nightly already finished (exit $rc)"
+  else say "nightly failed to start"; $ssh "cat $gate/log/opensun-nohup.out"; return 1
+  fi
 }
 
 status() {

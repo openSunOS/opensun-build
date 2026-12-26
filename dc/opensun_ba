@@ -1,0 +1,14 @@
+#!/bin/ksh93
+# Distribution Constructor finalizer, run after ba-config and before ba-arch:
+# OpenSun identity inside the boot archive. boot_archive_configure hardcodes the
+# live hostname "openindiana" into etc/nodename and etc/inet/hosts.
+# Standard DC args: $1 manifest socket, $2 pkg image path, $3 tmp dir,
+# $4 boot archive build area, $5 media dir.
+set -o errexit
+BA_BUILD=$4
+print "OpenSun: live media hostname"
+print opensun > "$BA_BUILD/etc/nodename"
+/usr/gnu/bin/sed -i 's/\bopenindiana\b/opensun/g' "$BA_BUILD/etc/inet/hosts"
+grep -q opensun "$BA_BUILD/etc/inet/hosts" ||
+	{ print -u2 "OpenSun: hosts alias not set"; exit 1; }
+exit 0

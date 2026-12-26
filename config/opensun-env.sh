@@ -12,6 +12,11 @@ export DMAKE_MAX_JOBS="${OPENSUN_JOBS:-8}"
 # OpenSun distribution identity for generated IPS packages.
 export PKGPUBLISHER_REDIST=opensun
 export PKGVERS_BRANCH="${OPENSUN_PKGVERS:-2026.1.0.0}"
+# Release string for /etc/motd (patches/gate/0001-opensun-motd.patch).
+export OPENSUN_RELEASE="${OPENSUN_RELEASE_NAME:-OpenSun 2026.1}"
+# Kernel/uname -v version: illumos-<gate commit>, as OpenIndiana does. Set here so
+# the uncommitted OpenSun patches do not turn it into "...-dirty".
+export VERSION="illumos-$(git -C "${CODEMGR_WS:-/code/illumos-gate}" rev-parse --short=10 HEAD)"
 # Language runtimes as shipped by the OpenIndiana userland we build against
 # (matches OI's own gate packages: perl-542 sun-solaris, python solaris-39/-314).
 export PERL_VERSION=5.42 PERL_PKGVERS=-542 PERL_VARIANT=-thread-multi

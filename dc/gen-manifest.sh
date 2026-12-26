@@ -5,7 +5,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 depot="${OPENSUN_DEPOT:-http://127.0.0.1:10000}"
-post="${OPENSUN_POST_INSTALL_URL:-http://localhost:10000/}"
+# Installed systems fetch opensun packages from the static repo on GitHub Pages
+# (openSunOS/pkg-repo, made by scripts/pkgsite).
+post="${OPENSUN_POST_INSTALL_URL:-https://opensunos.github.io/pkg-repo/}"
 awk -v depot="$depot" -v post="$post" '
   /<distribution name=/ { sub(/name="[^"]*"/, "name=\"OpenSun_2026.1_x86\"") }
   /<build_area>/ { sub(/>[^<]*</, ">rpool/distro_const/opensun-text<") }
@@ -23,6 +25,15 @@ awk -v depot="$depot" -v post="$post" '
   }
   /authname="/ && pending != "" { sub(/authname="[^"]*"/, "authname=\"" pending "\""); pending = ""; sect = "" }
   /<pkg name="pkg:\/entire"\/>/ { print; print "\t\t\t<pkg name=\"pkg:/release/name\"/>"; next }
+  # open-vm-tools only works on VMware and sits in maintenance everywhere else.
+  /<pkg name="pkg:\/system\/virtualization\/open-vm-tools"\/>/ { next }
+  /<script name="\/usr\/share\/distro_const\/boot_archive_archive.py">/ {
+    print "\t\t\t\t<script name=\"/usr/share/distro_const/opensun_ba\">"
+    print "\t\t\t\t\t<checkpoint"
+    print "\t\t\t\t\t\tname=\"opensun-ba\""
+    print "\t\t\t\t\t\tmessage=\"OpenSun boot archive identity\"/>"
+    print "\t\t\t\t</script>"
+  }
   /name="\/usr\/share\/distro_const\/post_boot_archive_pkg_image_mod">/ {
     print "\t\t\t\t<script name=\"/usr/share/distro_const/opensun_brand\">"
     print "\t\t\t\t\t<checkpoint"

@@ -1,0 +1,15 @@
+diff --git a/usr/src/cmd/Adm/sun/Makefile b/usr/src/cmd/Adm/sun/Makefile
+index 9c280f54..8085588a 100644
+--- a/usr/src/cmd/Adm/sun/Makefile
++++ b/usr/src/cmd/Adm/sun/Makefile
+@@ -61,9 +61,7 @@ clobber:
+ 
+ motd:	FRC
+ 	@-$(ECHO) "rebuilding motd"
+-	@$(RELEASE_BUILD)-$(ECHO) "The illumos Project\t$(VERSION)\t$(RELEASE_DATE)" > motd
+-	@$(NOT_RELEASE_BUILD)-$(ECHO) "The illumos Project\t$(VERSION)\t`date +'%h. %d, %Y'`" > motd
+-	@$(NOT_RELEASE_BUILD)-$(ECHO) $(DEV_CM) | sed -e "s/@(#)//" >> motd
++	@-$(ECHO) "$${OPENSUN_RELEASE:-OpenSun}\t$(VERSION)" > motd
+ 	@-$(CAT) release_info >> motd
+ 
+ smbpasswd:

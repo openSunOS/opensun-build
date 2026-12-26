@@ -21,7 +21,10 @@ build() {
   if active; then say "distro_const already running"; return 0; fi
   dc/gen-manifest.sh
   $ssh "cat > /var/tmp/opensun_text_x86.xml" < dc/opensun_text_x86.xml
-  $ssh "cat > /usr/share/distro_const/opensun_brand && chmod 0555 /usr/share/distro_const/opensun_brand" < dc/opensun_brand
+  local f
+  for f in opensun_brand opensun_ba; do
+    $ssh "cat > /usr/share/distro_const/$f && chmod 0555 /usr/share/distro_const/$f" < dc/$f
+  done
   $ssh "xmllint --noout --relaxng /usr/share/distro_const/DC-manifest.rng /var/tmp/opensun_text_x86.xml" 2>&1 | tee -a "$log" ||
     say "schema check is advisory: the upstream template fails it the same way before defval merging"
   $ssh "pkgrepo -s http://127.0.0.1:10000 info" | tee -a "$log"
