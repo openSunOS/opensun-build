@@ -6,8 +6,9 @@ set name=variant.arch value=i386
 dir  path=etc owner=root group=sys mode=0755
 file etc/release path=etc/release owner=root group=sys mode=0444
 file etc/os-release path=etc/os-release owner=root group=sys mode=0444
-file etc/motd path=etc/motd owner=root group=sys mode=0644 preserve=true
 license license=CDDL path=LICENSE
 dir  path=boot owner=root group=sys mode=0755
 dir  path=boot/forth owner=root group=sys mode=0755
 file boot/forth/brand-opensun.4th path=boot/forth/brand-opensun.4th owner=root group=sys mode=0444
+dir  path=boot/conf.d owner=root group=sys mode=0755
+file boot/conf.d/opensun path=boot/conf.d/opensun owner=root group=sys mode=0644 preserve=true

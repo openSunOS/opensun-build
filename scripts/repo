@@ -25,13 +25,48 @@ test -n "\$src" || { echo "no gate package repository found"; exit 1; }
 echo "gate repo: \$src"
 pkgrepo -s "\$src" info
 zfs list rpool/export/opensun >/dev/null 2>&1 || zfs create -p rpool/export/opensun
+# The read-only depot ignores SIGTERM; serve restarts it on the new catalog.
+pkill -9 -f "[p]kg.depotd.*10000" && sleep 2 || true
 rm -rf $repo
 pkgrepo create $repo
 pkgrepo -s $repo set publisher/prefix=opensun
 pkgrecv -s "\$src" -d $repo '*'
+# The gate still publishes obsolete/renamed tombstones for packages that moved to
+# OpenIndiana userland (network/ssh, parted, ...). With version 2026.1 they
+# outrank OI's live packages and make DC unable to solve, so drop each tombstone
+# whose OpenIndiana counterpart is live.
+pkg refresh openindiana.org >/dev/null
+pkgrepo -s $repo list -H | awk '\$3 ~ /^[or]\$/ {print \$2}' | sort -u > /var/tmp/opensun-tombstones
+live=\$(pkg list -afH \$(sed 's,^,pkg://openindiana.org/,;s,\$,@latest,' /var/tmp/opensun-tombstones) 2>/dev/null |
+       awk '\$3 !~ /[or]/ {print \$1}' | sort -u || true)
+echo "tombstones: \$(wc -l < /var/tmp/opensun-tombstones); shadowing live OI packages: \$(echo \$live)"
+test -z "\$live" || pkgrepo -s $repo remove \$(printf "pkg:/%s " \$live)
+# OpenIndiana's entire requires userland-incorporation, which version-locks
+# release/name, sendmail and ssh-common to OI's builds, so OpenSun's own
+# packages of those names cannot be installed. Republish OI's incorporation
+# under opensun at $pkgvers without the pins on packages opensun publishes. It
+# outranks OI's (opensun is the first, sticky publisher) and freezes userland
+# at this snapshot for the release.
+ui=consolidation/userland/userland-incorporation
+pkg contents -r -m "pkg://openindiana.org/\$ui@latest" > /var/tmp/ui-oi.p5m
+oiver=\$(sed -n 's/^set name=pkg.fmri value=.*@\([^:]*\).*/\1/p' /var/tmp/ui-oi.p5m)
+{ pkgrepo -s $repo list -H | awk '{print \$2}'; echo release/name; } | sort -u > /var/tmp/opensun-names   # release/name is published below
+awk -v fmri="pkg://opensun/\$ui@0.5.11,5.11-$pkgvers" -v oiver="\$oiver" '
+  NR == FNR { own[\$1] = 1; next }
+  /^set name=pkg.fmri / { print "set name=pkg.fmri value=" fmri; next }
+  /^set name=pkg.description / { print "set name=pkg.description value=\"OpenIndiana userland-incorporation " oiver " for OpenSun, without pins on packages OpenSun publishes\""; next }
+  /^signature / { next }
+  /type=incorporate/ && match(\$0, /fmri=[^ ]*/) {
+    n = substr(\$0, RSTART + 5, RLENGTH - 5); sub(/@.*/, "", n); sub(/^pkg:\/(\/[^\/]*\/)?/, "", n)
+    if (n in own) { dropped++; print n > "/var/tmp/ui-dropped"; next }
+  }
+  { print }
+  END { printf "userland-incorporation %s: dropped %d pins on opensun packages\n", oiver, dropped > "/dev/stderr" }
+' /var/tmp/opensun-names /var/tmp/ui-oi.p5m > /var/tmp/ui-opensun.p5m
+grep -E '^(release/name|service/network/smtp/sendmail|service/network/ssh-common)\$' /var/tmp/ui-dropped
+pkgsend -s $repo publish --fmri-in-manifest /var/tmp/ui-opensun.p5m
 b=/var/tmp/opensun-branding
 /usr/gnu/bin/sed -i "s/@BUILD_ID@/$pkgvers-$commit/" \$b/proto/etc/os-release
-/usr/gnu/bin/sed -i "s/@GATE@/$commit/" \$b/proto/etc/motd
 sed "s/@PKGVERS@/$pkgvers/" \$b/release-name.p5m > \$b/release-name.res
 pkgsend -s $repo publish -d \$b/proto --fmri-in-manifest \$b/release-name.res
 pkgrepo -s $repo refresh

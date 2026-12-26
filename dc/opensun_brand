@@ -25,15 +25,10 @@ grep -q OpenSun "$BA_BUILD/etc/release" ||
 for f in "$PKG_IMG_PATH/boot/menu.rc.local"; do
 	[[ -f $f ]] && /usr/gnu/bin/sed -i 's/Select OI E/Select OpenSun E/' "$f"
 done
-conf="$PKG_IMG_PATH/boot/loader.conf.local"
-grep -q '^loader_menu_title=' "$conf" 2>/dev/null ||
-	print 'loader_menu_title="OpenSun 2026.1"' >> "$conf"
-grep -q '^loader_brand=' "$conf" 2>/dev/null ||
-	print 'loader_brand="opensun"' >> "$conf"
-# The brand is 9 rows x 71 columns: move the menu below it and drop the
-# right-hand illumos orb logo, which would overlap it.
-grep -q '^loader_menu_y=' "$conf" 2>/dev/null || print 'loader_menu_y="11"' >> "$conf"
-grep -q '^loader_logo=' "$conf" 2>/dev/null || print 'loader_logo="none"' >> "$conf"
+# Loader brand, title and menu position come from /boot/conf.d/opensun
+# (pkg:/release/name), so installed systems get them too.
+grep -q '^loader_brand="opensun"' "$PKG_IMG_PATH/boot/conf.d/opensun" ||
+	{ print -u2 "OpenSun: /boot/conf.d/opensun is missing"; exit 1; }
 # Installer UI text (text-install is OpenIndiana userland; its "OpenIndiana"
 # occurrences are display strings and comments only, checked against
 # slim_source c19616d). Stale bytecode is removed so the edited source is used.

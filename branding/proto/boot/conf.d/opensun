@@ -1,0 +1,9 @@
+# OpenSun loader identity (delivered by pkg:/release/name). The loader reads
+# /boot/conf.d after loader.conf and loader.conf.local, on the install media
+# and on installed systems alike.
+loader_brand="opensun"
+loader_menu_title="OpenSun 2026.1"
+# The brand is 9 rows x 71 columns: put the menu below it and drop the
+# right-hand illumos orb logo, which would overlap it.
+loader_menu_y="11"
+loader_logo="none"
