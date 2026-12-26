@@ -1,0 +1,3 @@
+# Upstream components an OpenSun build is made from (name url commit).
+illumos-gate https://github.com/illumos/illumos-gate.git e9ca1bbb26cad8329c3ee8858b7c5482600f15e8
+slim_source https://github.com/OpenIndiana/slim_source.git c19616d32a3e1f7424c2024173507e53656f9c1a

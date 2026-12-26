@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Run a command (or a shell) as root in the OpenSun build VM.
+root="$(cd "$(dirname "$0")/.." && pwd)"
+exec ssh -i "$root/vm/id_ed25519" -p 2222 -o BatchMode=yes -o ConnectTimeout=10 \
+  -o ServerAliveInterval=30 -o UserKnownHostsFile="$root/vm/known_hosts" root@127.0.0.1 "$@"

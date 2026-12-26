@@ -1,0 +1,45 @@
+#!/bin/ksh93
+# Distribution Constructor finalizer: OpenSun identity + provenance guard.
+# Standard DC args: $1 manifest socket, $2 pkg image path, $3 tmp dir,
+# $4 boot archive build area, $5 media dir.
+set -o errexit
+PKG_IMG_PATH=$2
+BA_BUILD=$4
+
+print "OpenSun: verifying package provenance in $PKG_IMG_PATH"
+for p in system/kernel system/library system/file-system/zfs release/name \
+    system/boot/loader; do
+	line=$(pkg -R "$PKG_IMG_PATH" list -Hv "$p")
+	print "  $line"
+	case "$line" in
+	*pkg://opensun/*) ;;
+	*) print -u2 "OpenSun: $p is not from the opensun publisher"; exit 1 ;;
+	esac
+done
+grep -q OpenSun "$PKG_IMG_PATH/etc/release" ||
+	{ print -u2 "OpenSun: /etc/release is not OpenSun's"; exit 1; }
+grep -q OpenSun "$BA_BUILD/etc/release" ||
+	{ print -u2 "OpenSun: boot archive /etc/release is not OpenSun's"; exit 1; }
+
+# Loader menu: OpenSun title, drop the OI caption on the live-media extras menu.
+for f in "$PKG_IMG_PATH/boot/menu.rc.local"; do
+	[[ -f $f ]] && /usr/gnu/bin/sed -i 's/Select OI E/Select OpenSun E/' "$f"
+done
+conf="$PKG_IMG_PATH/boot/loader.conf.local"
+grep -q '^loader_menu_title=' "$conf" 2>/dev/null ||
+	print 'loader_menu_title="OpenSun 2026.1"' >> "$conf"
+grep -q '^loader_brand=' "$conf" 2>/dev/null ||
+	print 'loader_brand="opensun"' >> "$conf"
+# Installer UI text (text-install is OpenIndiana userland; its "OpenIndiana"
+# occurrences are display strings and comments only, checked against
+# slim_source c19616d). Stale bytecode is removed so the edited source is used.
+ti=$(ls -d "$PKG_IMG_PATH"/usr/lib/python3*/vendor-packages/osol_install/text_install 2>/dev/null | head -1)
+for f in "$PKG_IMG_PATH/usr/sbin/text-mode-menu" "$ti"/__init__.py \
+    "$ti"/partition_edit_screen.py "$PKG_IMG_PATH"/usr/share/text-install/help/*/*.txt; do
+	[[ -f $f ]] || continue
+	/usr/gnu/bin/sed -i 's/OpenIndiana/OpenSun/g' "$f"
+	print "  rebranded ${f#$PKG_IMG_PATH}"
+done
+[[ -n $ti ]] && rm -f "$ti"/__pycache__/__init__.*.pyc "$ti"/__pycache__/partition_edit_screen.*.pyc
+print "OpenSun: identity applied"
+exit 0

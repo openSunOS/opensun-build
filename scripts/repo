@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Build the OpenSun IPS repository in the build VM from the gate's nightly output
+# plus OpenSun's own packages (branding/), verify it, serve it on guest port
+# 10000, and archive it to repo/ on the host.
+#   scripts/repo build     (re)create /export/opensun/repo
+#   scripts/repo serve     start pkg.depotd for it (idempotent)
+#   scripts/repo export    write repo/opensun-<ver>.p5p + SHA-256 on the host
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ssh=scripts/vmssh
+gate=/code/illumos-gate
+repo=/export/opensun/repo
+pkgvers="${OPENSUN_PKGVERS:-2026.1.0.0}"
+log=vm/repo.log
+say() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$log"; }
+
+build() {
+  local commit; commit="$(git -C src/illumos-gate rev-parse --short=10 HEAD)"
+  say "staging branding (gate $commit, pkgvers $pkgvers)"
+  tar -C branding -cf - . | $ssh "rm -rf /var/tmp/opensun-branding && mkdir -p /var/tmp/opensun-branding && cd /var/tmp/opensun-branding && tar xf -"
+  $ssh "/bin/bash -s" <<EOF 2>&1 | tee -a "$log"
+set -euo pipefail
+src=\$(ls -d $gate/packages/i386/nightly-nd/repo.redist $gate/packages/i386/nightly/repo.redist 2>/dev/null | head -1 || true)
+test -n "\$src" || { echo "no gate package repository found"; exit 1; }
+echo "gate repo: \$src"
+pkgrepo -s "\$src" info
+zfs list rpool/export/opensun >/dev/null 2>&1 || zfs create -p rpool/export/opensun
+rm -rf $repo
+pkgrepo create $repo
+pkgrepo -s $repo set publisher/prefix=opensun
+pkgrecv -s "\$src" -d $repo '*'
+b=/var/tmp/opensun-branding
+/usr/gnu/bin/sed -i "s/@BUILD_ID@/$pkgvers-$commit/" \$b/proto/etc/os-release
+/usr/gnu/bin/sed -i "s/@GATE@/$commit/" \$b/proto/etc/motd
+sed "s/@PKGVERS@/$pkgvers/" \$b/release-name.p5m > \$b/release-name.res
+pkgsend -s $repo publish -d \$b/proto --fmri-in-manifest \$b/release-name.res
+pkgrepo -s $repo refresh
+pkgrepo -s $repo verify --disable dependency
+echo "external (OpenIndiana userland) dependencies: \$(pkgrepo -s $repo verify 2>&1 | grep -c "Missing dependency" || true)"
+pkgrepo -s $repo info
+echo "packages: \$(pkgrepo -s $repo list -H | wc -l)"
+EOF
+}
+
+serve() {
+  $ssh "pgrep -f '[p]kg.depotd.*10000' >/dev/null && echo 'depot already running' && exit 0;
+        mkdir -p /var/tmp/opensun-depot;
+        nohup /usr/lib/pkg.depotd -p 10000 -d $repo --readonly --writable-root /var/tmp/opensun-depot \
+          > /var/tmp/opensun-depot.log 2>&1 < /dev/null &
+        sleep 5; pkgrepo -s http://127.0.0.1:10000 info" 2>&1 | tee -a "$log"
+}
+
+export_repo() {
+  mkdir -p repo
+  local out="repo/opensun-$pkgvers.p5p"
+  $ssh "rm -f /var/tmp/opensun.p5p && pkgrecv -s $repo -a -d /var/tmp/opensun.p5p '*' >/dev/null && ls -l /var/tmp/opensun.p5p" | tee -a "$log"
+  scp -q -i vm/id_ed25519 -P 2222 -o BatchMode=yes -o UserKnownHostsFile=vm/known_hosts \
+    root@127.0.0.1:/var/tmp/opensun.p5p "$out"
+  (cd repo && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
+  say "exported $out ($(du -h "$out" | cut -f1)), sha256 $(cut -c1-16 "$out.sha256")…"
+}
+
+case "${1:-build}" in
+  build) build ;; serve) serve ;; export) export_repo ;;
+  all) build && serve && export_repo ;;
+  *) sed -n '2,8p' "$0"; exit 2 ;;
+esac

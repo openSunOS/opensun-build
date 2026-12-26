@@ -1,0 +1,13 @@
+set name=pkg.fmri value=pkg://opensun/release/name@0.5.11,5.11-@PKGVERS@
+set name=pkg.summary value="OpenSun release identification (/etc/release, /etc/os-release)"
+set name=pkg.description value="Release name and version files identifying the OpenSun operating system"
+set name=info.classification value=org.opensolaris.category.2008:System/Core
+set name=variant.arch value=i386
+dir  path=etc owner=root group=sys mode=0755
+file etc/release path=etc/release owner=root group=sys mode=0444
+file etc/os-release path=etc/os-release owner=root group=sys mode=0444
+file etc/motd path=etc/motd owner=root group=sys mode=0644 preserve=true
+license license=CDDL path=LICENSE
+dir  path=boot owner=root group=sys mode=0755
+dir  path=boot/forth owner=root group=sys mode=0755
+file boot/forth/brand-opensun.4th path=boot/forth/brand-opensun.4th owner=root group=sys mode=0444

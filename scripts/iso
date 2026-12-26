@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Build the OpenSun installation ISO with Distribution Constructor in the VM.
+#   scripts/iso build [--resume STEP]   push manifest+finalizer, run distro_const (detached)
+#   scripts/iso follow                  wait for it, then fetch
+#   scripts/iso fetch                   copy ISO to out/, SHA-256, El Torito report
+#   scripts/iso status
+# Requires the OpenSun depot (scripts/repo serve) on guest port 10000.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ssh=scripts/vmssh
+name=OpenSun_2026.1_x86
+area=/rpool/distro_const/opensun-text
+glog=/var/tmp/opensun-dc.log
+log=vm/iso.log
+say() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$log"; }
+active() { $ssh "pgrep -f '[d]istro_const build' >/dev/null"; }
+
+build() {
+  local resume=""
+  [[ "${1:-}" == --resume ]] && resume="-r ${2:?step}"
+  if active; then say "distro_const already running"; return 0; fi
+  dc/gen-manifest.sh
+  $ssh "cat > /var/tmp/opensun_text_x86.xml" < dc/opensun_text_x86.xml
+  $ssh "cat > /usr/share/distro_const/opensun_brand && chmod 0555 /usr/share/distro_const/opensun_brand" < dc/opensun_brand
+  $ssh "xmllint --noout --relaxng /usr/share/distro_const/DC-manifest.rng /var/tmp/opensun_text_x86.xml" 2>&1 | tee -a "$log" ||
+    say "schema check is advisory: the upstream template fails it the same way before defval merging"
+  $ssh "pkgrepo -s http://127.0.0.1:10000 info" | tee -a "$log"
+  say "launching distro_const $resume"
+  $ssh -n "rm -f $glog.exit; nohup sh -c 'distro_const build $resume /var/tmp/opensun_text_x86.xml; echo \$? > $glog.exit' > $glog 2>&1 < /dev/null &" </dev/null
+}
+
+status() {
+  active && echo "distro_const: RUNNING" || echo "distro_const: not running"
+  $ssh "tail -8 $glog; cat $glog.exit 2>/dev/null | sed 's/^/exit: /'"
+}
+
+fetch() {
+  mkdir -p out
+  local out="out/$name.iso"
+  scp -q -i vm/id_ed25519 -P 2222 -o BatchMode=yes -o UserKnownHostsFile=vm/known_hosts \
+    "root@127.0.0.1:$area/media/$name.iso" "$out"
+  (cd out && sha256sum "$name.iso" > "$name.iso.sha256")
+  xorriso -indev "$out" -report_el_torito plain 2>&1 | tee out/$name.eltorito.txt | tail -12
+  $ssh "cat $glog" > "out/$name.dc.log"
+  $ssh "cat $area/logs/simple-log-* 2>/dev/null | tail -2000" > "out/$name.dc-simple.log" || true
+  say "fetched $out $(du -h "$out" | cut -f1) sha256 $(cut -c1-64 "out/$name.iso.sha256")"
+}
+
+follow() {
+  while active; do $ssh "tail -1 $glog" >> "$log" 2>/dev/null || true; sleep 120; done
+  local rc; rc="$($ssh "cat $glog.exit 2>/dev/null || echo unknown")"
+  say "distro_const finished exit=$rc"
+  $ssh "tail -40 $glog" | tee -a "$log"
+  [[ "$rc" == 0 ]] && fetch
+}
+
+case "${1:-status}" in
+  build) shift; build "$@" ;; follow) follow ;; fetch) fetch ;; status) status ;;
+  *) sed -n '2,7p' "$0"; exit 2 ;;
+esac

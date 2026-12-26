@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# OpenSun build-VM lifecycle: start | stop | status | wait
+#   OPENSUN_VM_CPUS (default 8)  OPENSUN_VM_MEM in MiB (default 10240)
+# QEMU runs in a systemd user scope with a hard memory cap so a runaway guest
+# cannot push the host into zram thrash.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+vm="$root/vm"
+cpus="${OPENSUN_VM_CPUS:-8}"
+mem="${OPENSUN_VM_MEM:-10240}"
+pidfile="$vm/qemu.pid"
+log="$vm/lifecycle.log"
+
+say() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$log"; }
+running() { [[ -f $pidfile ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; }
+
+wait_ssh() {
+  local tries="${1:-60}"
+  for ((i = 0; i < tries; i++)); do
+    if "$root/scripts/vmssh" true 2>/dev/null; then say "ssh ready"; return 0; fi
+    sleep 5
+  done
+  say "ssh not ready after $((tries * 5))s"; return 1
+}
+
+start() {
+  if running; then say "already running pid $(cat "$pidfile")"; return 0; fi
+  local accel=tcg; [[ -w /dev/kvm ]] && accel=kvm
+  local cap=$(( mem + 1536 ))
+  say "start cpus=$cpus mem=${mem}M accel=$accel scope-cap=${cap}M"
+  systemd-run --user --scope -q --unit="opensun-vm-$$" \
+    -p MemoryMax="${cap}M" -p MemorySwapMax=0 \
+    qemu-system-x86_64 -machine pc,accel="$accel" -cpu host -m "$mem" -smp "$cpus" \
+    -drive file="$vm/openindiana.qcow2",format=qcow2,if=virtio,cache=writeback \
+    -drive file="$vm/cidata.iso",media=cdrom,readonly=on \
+    -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 \
+    -device virtio-net-pci,netdev=net0,mac=52:54:00:4f:53:01 \
+    -serial file:"$vm/serial.log" -display none \
+    -monitor unix:"$vm/monitor.sock",server,nowait \
+    -daemonize -pidfile "$pidfile"
+  wait_ssh 60
+}
+
+stop() {
+  if ! running; then say "not running"; return 0; fi
+  local pid; pid="$(cat "$pidfile")"
+  say "graceful shutdown pid $pid"
+  "$root/scripts/vmssh" 'sync; /usr/sbin/shutdown -y -g0 -i5' >/dev/null 2>&1 || true
+  for ((i = 0; i < 60; i++)); do kill -0 "$pid" 2>/dev/null || { say "stopped"; return 0; }; sleep 3; done
+  say "guest did not power off; sending ACPI powerdown"
+  printf 'system_powerdown\n' | socat - UNIX-CONNECT:"$vm/monitor.sock" >/dev/null 2>&1 || true
+  for ((i = 0; i < 40; i++)); do kill -0 "$pid" 2>/dev/null || { say "stopped"; return 0; }; sleep 3; done
+  say "still running; refusing to kill (check the guest)"; return 1
+}
+
+status() {
+  if running; then
+    local pid; pid="$(cat "$pidfile")"
+    echo "running pid $pid  rss $(( $(ps -o rss= -p "$pid") / 1024 )) MiB"
+    tr '\0' ' ' < "/proc/$pid/cmdline" | grep -oE '\-(m|smp) [^ ]+' | tr '\n' ' '; echo
+  else
+    echo "stopped"
+  fi
+  grep MemAvailable /proc/meminfo; zramctl --noheadings 2>/dev/null || true
+}
+
+case "${1:-status}" in
+  start) start ;; stop) stop ;; status) status ;; wait) wait_ssh 60 ;;
+  restart) stop && start ;;
+  *) echo "usage: $0 start|stop|restart|status|wait" >&2; exit 2 ;;
+esac

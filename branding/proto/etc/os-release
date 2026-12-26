@@ -1,0 +1,9 @@
+NAME="OpenSun"
+PRETTY_NAME="OpenSun 2026.1"
+ID=opensun
+ID_LIKE=illumos
+VERSION="2026.1"
+VERSION_ID="2026.1"
+BUILD_ID="@BUILD_ID@"
+ANSI_COLOR="0;33"
+CPE_NAME="cpe:/o:opensun:opensun:2026.1"

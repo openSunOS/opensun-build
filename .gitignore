@@ -1,0 +1,13 @@
+# Build VM: disk image, SSH key, sockets, logs
+vm/
+# Upstream downloads (verified by SHA-256 in native.py) and checkouts with their own repos
+downloads/
+src/
+# Large build outputs
+repo/
+out/
+test/
+__pycache__/
+*.qcow2
+*.iso
+*.p5p

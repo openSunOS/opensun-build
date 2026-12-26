@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# QEMU/KVM test harness for OpenSun media. Monitor and serial are TCP on
+# localhost so plain bash (/dev/tcp) can drive them; VGA is read by
+# screendump + tesseract OCR.
+#
+#   scripts/testvm iso ISO [--fresh]   boot ISO with test disk attached (-no-reboot)
+#   scripts/testvm disk                boot the installed test disk, no ISO
+#   scripts/testvm mon 'CMD'           QEMU monitor command
+#   scripts/testvm type 'text'         type text on the VGA console (sendkey)
+#   scripts/testvm key KEY...          send keys (ret, esc, f2, tab, down, ...)
+#   scripts/testvm shot [NAME]         screenshot to test/NAME.png + OCR to test/NAME.txt
+#   scripts/testvm waitfor REGEX [SEC] wait until REGEX shows on screen or serial log
+#   scripts/testvm serial 'text'       write a line to the serial console
+#   scripts/testvm stop | status
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dir=test; mkdir -p "$dir"
+disk="$dir/install-disk.qcow2"
+mport=4455; sport=4456
+pidf="$dir/qemu.pid"; log="$dir/testvm.log"
+say() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$log"; }
+running() { [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; }
+
+mon() {
+  exec 3<>/dev/tcp/127.0.0.1/$mport
+  printf '%s\n' "$1" >&3
+  sleep "${MON_WAIT:-0.3}"
+  timeout 1 cat <&3 | tr -d '\r' | grep -v '^(qemu)' | grep -v 'QEMU .* monitor' || true
+  exec 3>&-
+}
+
+launch() {
+  local boot=("$@")
+  running && { say "test VM already running"; return 1; }
+  local accel=tcg; [[ -w /dev/kvm ]] && accel=kvm
+  : > "$dir/serial.log"
+  systemd-run --user --scope -q --unit="opensun-test-$$" -p MemoryMax=5G -p MemorySwapMax=0 \
+    qemu-system-x86_64 -machine pc,accel="$accel" -cpu host -m 4096 -smp 4 \
+    -drive file="$disk",format=qcow2,if=ide,index=0 "${boot[@]}" \
+    -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2223-:22 -device e1000,netdev=n0 \
+    -vga std -display none \
+    -monitor tcp:127.0.0.1:$mport,server=on,wait=off \
+    -chardev socket,id=s0,host=127.0.0.1,port=$sport,server=on,wait=off,logfile="$dir/serial.log" \
+    -serial chardev:s0 -no-reboot -daemonize -pidfile "$pidf"
+  say "started pid $(cat "$pidf"): ${boot[*]}"
+}
+
+declare -A K=([' ']=spc [-]=minus [=]=equal [.]=dot [,]=comma [/]=slash [';']=semicolon
+  ["'"]=apostrophe ['\']=backslash ['[']=bracket_left [']']=bracket_right ['`']=grave_accent
+  [_]=shift-minus [+]=shift-equal [:]=shift-semicolon ['"']=shift-apostrophe ['!']=shift-1
+  [@]=shift-2 ['#']=shift-3 ['$']=shift-4 [%]=shift-5 ['^']=shift-6 ['&']=shift-7 ['*']=shift-8
+  ['(']=shift-9 [')']=shift-0 ['?']=shift-slash ['<']=shift-comma ['>']=shift-dot ['|']=shift-backslash
+  ['~']=shift-grave_accent ['{']=shift-bracket_left ['}']=shift-bracket_right)
+
+type_text() {
+  local s="$1" c k
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    if [[ -n "${K[$c]:-}" ]]; then k="${K[$c]}"
+    elif [[ $c =~ [A-Z] ]]; then k="shift-${c,,}"
+    else k="$c"; fi
+    MON_WAIT=0.05 mon "sendkey $k" >/dev/null
+  done
+}
+
+shot() {
+  local name="${1:-screen}"
+  MON_WAIT=1 mon "screendump $PWD/$dir/$name.ppm" >/dev/null
+  magick "$dir/$name.ppm" -resize 200% -colorspace gray "$dir/$name.png" && rm -f "$dir/$name.ppm"
+  tesseract "$dir/$name.png" "$dir/$name" >/dev/null 2>&1 || true
+  cat "$dir/$name.txt"
+}
+
+waitfor() {
+  local re="$1" secs="${2:-300}" end=$(( SECONDS + ${2:-300} ))
+  while (( SECONDS < end )); do
+    running || { say "VM exited while waiting for /$re/"; return 2; }
+    if grep -aEq "$re" "$dir/serial.log" 2>/dev/null; then say "saw /$re/ on serial"; return 0; fi
+    if shot _wait | grep -Eq "$re"; then say "saw /$re/ on screen"; return 0; fi
+    sleep 5
+  done
+  say "timeout ($secs s) waiting for /$re/"; return 1
+}
+
+case "${1:-status}" in
+  iso)
+    iso="$(realpath "${2:?iso path}")"
+    if [[ "${3:-}" == --fresh || ! -f $disk ]]; then rm -f "$disk"; qemu-img create -q -f qcow2 "$disk" 20G; say "fresh 20G disk"; fi
+    launch -drive file="$iso",media=cdrom,readonly=on,if=ide,index=2 -boot order=d ;;
+  disk) launch -boot order=c ;;
+  mon) mon "$2" ;;
+  type) type_text "$2" ;;
+  key) shift; for k in "$@"; do MON_WAIT=0.1 mon "sendkey $k" >/dev/null; done ;;
+  shot) shot "${2:-screen}" ;;
+  waitfor) waitfor "$2" "${3:-300}" ;;
+  serial) exec 4<>/dev/tcp/127.0.0.1/$sport; printf '%s\r' "$2" >&4; exec 4>&- ;;
+  stop) running && { mon quit >/dev/null || true; sleep 2; } ; running && kill "$(cat "$pidf")"; say stopped ;;
+  status) running && echo "running pid $(cat "$pidf")" || echo stopped ;;
+  *) sed -n '2,16p' "$0"; exit 2 ;;
+esac
