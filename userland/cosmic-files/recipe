@@ -8,3 +8,4 @@ classification="Desktop (GNOME)/Window Managers"
 git=https://github.com/pop-os/cosmic-files.git
 tag=epoch-1.12.0
 build=cargo
+cargo_opts="--workspace"   # main app, applet and thumbnailer (justfile builds them separately)

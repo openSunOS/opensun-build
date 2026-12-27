@@ -1,5 +1,47 @@
-cosmic-applets: the Bluetooth applet (BlueZ via bluer) only on Linux.
+cosmic-applets: the Bluetooth applet (BlueZ via bluer) only on Linux; no memfd off Linux (app-list screencopy).
 
+diff --git a/cosmic-app-list/src/wayland_handler.rs b/cosmic-app-list/src/wayland_handler.rs
+index b9674dc..e3390fa 100644
+--- a/cosmic-app-list/src/wayland_handler.rs
++++ b/cosmic-app-list/src/wayland_handler.rs
+@@ -493,8 +493,7 @@ impl AppData {
+             capturer: self.screencopy_state.capturer().clone(),
+         };
+         std::thread::spawn(move || {
+-            let name = c"app-list-screencopy";
+-            let Ok(fd) = rustix::fs::memfd_create(name, rustix::fs::MemfdFlags::CLOEXEC) else {
++            let Ok(fd) = screencopy_fd() else {
+                 tracing::error!("Failed to get fd for capture");
+                 return;
+             };
+@@ -728,3 +727,27 @@ cctk::delegate_screencopy!(AppData);
+ sctk::delegate_activation!(AppData, ExecRequestData);
+ 
+ sctk::delegate_output!(AppData);
++
++/// An anonymous shared-memory fd for a screencopy buffer.
++#[cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd"))]
++fn screencopy_fd() -> std::io::Result<std::os::fd::OwnedFd> {
++    Ok(rustix::fs::memfd_create(c"app-list-screencopy", rustix::fs::MemfdFlags::CLOEXEC)?)
++}
++
++/// No memfd (illumos): an unlinked file in the runtime dir does the same job.
++#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "freebsd")))]
++fn screencopy_fd() -> std::io::Result<std::os::fd::OwnedFd> {
++    let dir = std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/tmp".into());
++    let path = std::path::Path::new(&dir).join(format!(
++        "app-list-screencopy-{}-{:?}",
++        std::process::id(),
++        std::thread::current().id()
++    ));
++    let file = std::fs::OpenOptions::new()
++        .read(true)
++        .write(true)
++        .create_new(true)
++        .open(&path)?;
++    let _ = std::fs::remove_file(&path);
++    Ok(file.into())
++}
 diff --git a/cosmic-applets/Cargo.toml b/cosmic-applets/Cargo.toml
 index 682fbd2..1f788c2 100644
 --- a/cosmic-applets/Cargo.toml
