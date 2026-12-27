@@ -12,3 +12,11 @@ dir  path=boot/forth owner=root group=sys mode=0755
 file boot/forth/brand-opensun.4th path=boot/forth/brand-opensun.4th owner=root group=sys mode=0444
 dir  path=boot/conf.d owner=root group=sys mode=0755
 file boot/conf.d/opensun path=boot/conf.d/opensun owner=root group=sys mode=0644 preserve=true
+dir  path=etc/xdg owner=root group=sys mode=0755
+dir  path=etc/xdg/fastfetch owner=root group=sys mode=0755
+file etc/xdg/fastfetch/config.jsonc path=etc/xdg/fastfetch/config.jsonc owner=root group=sys mode=0644 preserve=true
+dir  path=usr owner=root group=sys mode=0755
+dir  path=usr/share owner=root group=sys mode=0755
+dir  path=usr/share/opensun owner=root group=bin mode=0755
+dir  path=usr/share/opensun/fastfetch owner=root group=bin mode=0755
+file usr/share/opensun/fastfetch/sun.txt path=usr/share/opensun/fastfetch/sun.txt owner=root group=bin mode=0444

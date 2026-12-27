@@ -47,6 +47,11 @@ Live hostname `opensun`; installer defaults to computer name `opensun` and BE `o
 
 Known limits:
 - `pkg search -r` does not work against the static repo (needs a depot); local search works.
-- `root` is a role (OI default): log in as the user and `su -`.
+- `root` is a role (OI default): log in as the user and `su -`. The installer gives the user the root role only, no admin profile, so `pfexec` does not grant rights; use `su -`.
 - `scripts/testvm waitfor` takes the regex only (no `-i`/`--`).
 - pkg-repo is force-pushed as one commit per publish, so its history only holds the current release.
+
+## Since install test 2 (2026-12-27)
+- fastfetch shows an OpenSun sun: `/etc/xdg/fastfetch/config.jsonc` + `/usr/share/opensun/fastfetch/sun.txt` in `release/name`. Verified on the installed test disk via `pkg update release/name` from GitHub Pages (existing installs get it the same way).
+- Arrow-key history works on the console (`TERM=sun-color`, bash); the user's trouble was the QEMU GTK window.
+- Wayland: `docs/wayland-plan.md`. Upstream libwayland 1.26.0 passes all 26 tests on illumos with `patches/wayland/0001-illumos-support.patch`; found an illumos bug (MSG_DONTWAIT ignored by AF_UNIX sendmsg).

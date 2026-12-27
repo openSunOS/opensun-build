@@ -1,0 +1,131 @@
+# libwayland 1.26.0 on illumos: build fixes plus non-blocking sockets (illumos ignores MSG_DONTWAIT on AF_UNIX sendmsg). All 26 upstream tests pass.
+diff --git a/meson.build b/meson.build
+index 2c010be..c18c4f9 100644
+--- a/meson.build
++++ b/meson.build
+@@ -23,6 +23,12 @@ cc_args = []
+ if host_machine.system() not in ['freebsd', 'openbsd']
+ 	cc_args += ['-D_POSIX_C_SOURCE=200809L']
+ endif
++if host_machine.system() == 'sunos'
++	# illumos hides ppoll(), flock() and friends under strict POSIX.
++	cc_args += ['-D__EXTENSIONS__']
++	# Sockets (socket, connect, accept, sendmsg, ...) are in libsocket.
++	add_project_link_arguments('-lsocket', language: 'c')
++endif
+ add_project_arguments(cc_args, language: 'c')
+ 
+ compiler_flags = [
+@@ -85,13 +91,14 @@ if get_option('libraries')
+ 	ffi_dep = dependency('libffi')
+ 
+ 	decls = [
+-		{ 'header': 'sys/signalfd.h', 'symbol': 'SFD_CLOEXEC' },
++		# illumos' <sys/signalfd.h> needs sigset_t from <signal.h>.
++		{ 'header': 'sys/signalfd.h', 'symbol': 'SFD_CLOEXEC', 'prefix': '#include <signal.h>' },
+ 		{ 'header': 'sys/timerfd.h', 'symbol': 'TFD_CLOEXEC' },
+ 		{ 'header': 'time.h', 'symbol': 'CLOCK_MONOTONIC' },
+ 	]
+ 
+ 	foreach d: decls
+-		if not cc.has_header_symbol(d['header'], d['symbol'], dependencies: epoll_dep, args: cc_args)
++		if not cc.has_header_symbol(d['header'], d['symbol'], dependencies: epoll_dep, args: cc_args, prefix: d.get('prefix', ''))
+ 			error('@0@ is needed to compile Wayland libraries'.format(d['symbol']))
+ 		endif
+ 	endforeach
+diff --git a/src/connection.c b/src/connection.c
+index 6ab20ab..93bc208 100644
+--- a/src/connection.c
++++ b/src/connection.c
+@@ -329,6 +329,19 @@ wl_connection_create(int fd, size_t max_buffer_size)
+ 
+ 	connection->fd = fd;
+ 
++#ifdef __sun
++	/* illumos ignores MSG_DONTWAIT in sendmsg(2) on AF_UNIX sockets, so a
++	 * flush to a peer that stops reading would block. Every socket
++	 * operation here is meant to be non-blocking (MSG_DONTWAIT), so make
++	 * the descriptor non-blocking as well. */
++	{
++		int flags = fcntl(fd, F_GETFL);
++
++		if (flags != -1)
++			fcntl(fd, F_SETFL, flags | O_NONBLOCK);
++	}
++#endif
++
+ 	return connection;
+ }
+ 
+diff --git a/src/wayland-os.c b/src/wayland-os.c
+index f00ead4..c0e74ea 100644
+--- a/src/wayland-os.c
++++ b/src/wayland-os.c
+@@ -33,9 +33,13 @@
+ #include <fcntl.h>
+ #include <errno.h>
+ #include <string.h>
++#include <signal.h> /* sigset_t, needed by <sys/epoll.h> on illumos */
+ #include <sys/epoll.h>
+ #include <sys/mman.h>
+ #include <sys/un.h>
++#ifdef __sun
++#include <ucred.h>
++#endif
+ #ifdef HAVE_SYS_UCRED_H
+ #include <sys/ucred.h>
+ #endif
+@@ -125,6 +129,21 @@ wl_os_socket_peercred(int sockfd, uid_t *uid, gid_t *gid, pid_t *pid)
+ 	*pid = ucred.pid;
+ 	return 0;
+ }
++#elif defined(__sun)
++/* illumos and Solaris: the peer's credentials come from getpeerucred(3C). */
++int
++wl_os_socket_peercred(int sockfd, uid_t *uid, gid_t *gid, pid_t *pid)
++{
++	ucred_t *ucred = NULL;
++
++	if (getpeerucred(sockfd, &ucred) < 0)
++		return -1;
++	*uid = ucred_geteuid(ucred);
++	*gid = ucred_getegid(ucred);
++	*pid = ucred_getpid(ucred);
++	ucred_free(ucred);
++	return 0;
++}
+ #else
+ #error "Don't know how to read ucred on this platform"
+ #endif
+diff --git a/tests/test-helpers.c b/tests/test-helpers.c
+index 1af813b..6698547 100644
+--- a/tests/test-helpers.c
++++ b/tests/test-helpers.c
+@@ -100,7 +100,13 @@ count_open_fds(void)
+ 	 * Using /dev/fd instead of /proc/self/fd should allow this code to
+ 	 * work on non-Linux operating systems.
+ 	 */
++#ifdef __sun
++	/* illumos' /dev/fd lists every slot of the fd table, open or not;
++	 * /proc/self/fd lists only open descriptors. */
++	dir = opendir("/proc/self/fd");
++#else
+ 	dir = opendir("/dev/fd");
++#endif
+ 	assert(dir && "opening /dev/fd failed.");
+ 
+ 	errno = 0;
+diff --git a/tests/test-runner.c b/tests/test-runner.c
+index 9a50d1d..3553cdf 100644
+--- a/tests/test-runner.c
++++ b/tests/test-runner.c
+@@ -38,7 +38,9 @@
+ #include <errno.h>
+ #include <limits.h>
+ #include <signal.h>
++#ifndef __sun /* illumos has no ptrace(2); see is_debugger_attached() */
+ #include <sys/ptrace.h>
++#endif
+ #ifdef HAVE_SYS_PROCCTL_H
+ #include <sys/procctl.h>
+ #elif defined(HAVE_SYS_PRCTL_H)
