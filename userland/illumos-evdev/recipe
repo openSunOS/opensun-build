@@ -1,0 +1,24 @@
+# illumos-evdev: Linux evdev/uinput driver, the console input bridge
+# (opensun-inputd, as SMF svc:/system/opensun/input) and evdev-dump.
+version=0.1.0
+fmri=driver/opensun/evdev
+summary="evdev and uinput for illumos (libinput input devices)"
+url=https://github.com/openSunOS/opensun-build
+license=CDDL-1.0
+classification="Drivers/Other Peripherals"
+tarball=local
+sha256=SKIP
+build=custom
+build_custom() {
+  cd "$w/apps/illumos-evdev"
+  gmake
+  install -Dm0755 evdev $DESTDIR/usr/kernel/drv/amd64/evdev
+  install -Dm0644 evdev.conf $DESTDIR/usr/kernel/drv/evdev.conf
+  local cf="-std=c++17 -O2 $(pkg-config --cflags evdev-headers)"
+  mkdir -p $DESTDIR/usr/lib/opensun/libexec $DESTDIR/usr/lib/opensun/bin
+  g++ $cf -o $DESTDIR/usr/lib/opensun/libexec/opensun-inputd inputd/opensun-inputd.cc
+  g++ $cf -o $DESTDIR/usr/lib/opensun/bin/evdev-dump tools/evdev-dump.cc
+  install -Dm0644 smf/opensun-input.xml $DESTDIR/lib/svc/manifest/system/opensun-input.xml
+  install -Dm0555 smf/opensun-input $DESTDIR/lib/svc/method/opensun-input
+}
+actions='driver name=evdev perms="event* 0600 root sys" perms="uinput 0600 root sys" perms="evdev-info 0644 root sys"'

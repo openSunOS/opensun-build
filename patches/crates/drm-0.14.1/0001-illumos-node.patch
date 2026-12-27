@@ -1,0 +1,52 @@
+illumos: dynamic DRM major (match /dev/dri), clone minors (node = low byte).
+
+--- a/src/node/mod.rs
++++ b/src/node/mod.rs
+@@ -40,6 +40,11 @@
+ 
+     /// Creates a DRM node from a [`dev_t`].
+     pub fn from_dev_id(dev: dev_t) -> Result<Self, CreateDrmNodeError> {
++        // illumos cloning drivers give each open its own minor; the node is
++        // the low byte (bochsdrm: id << 8 | node).
++        #[cfg(target_os = "illumos")]
++        let dev = rustix::fs::makedev(major(dev), minor(dev) & 0xff);
++
+         if !is_device_drm(dev) {
+             return Err(CreateDrmNodeError::NotDrmNode);
+         }
+@@ -252,7 +257,22 @@
+ }
+ 
+ /// Returns if the given device by major:minor pair is a DRM device.
+-#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
++/// illumos majors are dynamic: compare with the nodes under /dev/dri.
++#[cfg(target_os = "illumos")]
++pub fn is_device_drm(dev: dev_t) -> bool {
++    std::fs::read_dir("/dev/dri")
++        .map(|dir| {
++            dir.flatten().any(|e| {
++                stat(e.path())
++                    .map(|st| major(st.st_rdev) == major(dev))
++                    .unwrap_or(false)
++            })
++        })
++        .unwrap_or(false)
++}
++
++/// Returns if the given device by major:minor pair is a DRM device.
++#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "illumos")))]
+ pub fn is_device_drm(dev: dev_t) -> bool {
+     major(dev) == DRM_MAJOR
+ }
+@@ -362,9 +382,9 @@
+         ));
+     }
+ 
+-    let old_id = minor(dev);
++    let old_id = minor(dev) & 0xff;
+     let id_mask = 0b11_1111;
+-    let id = old_id & id_mask + ty.minor_base();
++    let id = (old_id & id_mask) + ty.minor_base();
+     let path = PathBuf::from(format!("/dev/dri/{}{}", ty.minor_name_prefix(), id));
+     if path.exists() {
+         return Ok(path);

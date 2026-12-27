@@ -1,0 +1,20 @@
+# bochs-drm: KMS for QEMU's standard VGA (Linux DRM ABI) -> /dev/dri/card0.
+# Its /dev link is added by svc:/system/opensun/input (driver/opensun/evdev).
+version=0.1.0
+fmri=driver/opensun/bochs-drm
+summary="KMS driver for QEMU standard VGA (bochs dispi)"
+url=https://github.com/openSunOS/opensun-build
+license=CDDL-1.0
+classification="Drivers/Display"
+tarball=local
+sha256=SKIP
+build=custom
+build_custom() {
+  cd "$w/apps/bochs-drm"
+  gmake
+  install -Dm0755 bochsdrm $DESTDIR/usr/kernel/drv/amd64/bochsdrm
+  install -Dm0644 bochsdrm.conf $DESTDIR/usr/kernel/drv/bochsdrm.conf
+}
+actions='driver name=bochsdrm perms="card0 0600 root sys" perms="prime 0600 root sys"'
+# specfs (link dep -N fs/specfs) is core kernel; pkgdepend cannot place it per zone variant.
+transforms='<transform file path=usr/kernel/drv/amd64/bochsdrm$ -> add pkg.depend.bypass-generate .*specfs.*>'

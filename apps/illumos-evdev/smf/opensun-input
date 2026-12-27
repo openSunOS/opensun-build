@@ -1,0 +1,14 @@
+#!/bin/sh
+# SMF method for svc:/system/opensun/input (a "child" service: exec's inputd).
+
+# /dev links: devlink.tab is not packageable, so add the rules once.
+tab=/etc/devlink.tab
+add() { grep -q "$1" $tab || printf '%s\n' "$2" >> $tab; }
+add 'name=evdev;minor=uinput' 'type=ddi_pseudo;name=evdev;minor=uinput	\M0'
+add 'name=evdev	input' 'type=ddi_pseudo;name=evdev	input/\M0'
+add 'name=bochsdrm;minor=card0' 'type=ddi_pseudo;name=bochsdrm;minor=card0	dri/card0'
+for d in evdev bochsdrm; do
+	grep -q "^$d " /etc/name_to_major && devfsadm -i $d 2>/dev/null
+done
+
+exec /usr/lib/opensun/libexec/opensun-inputd -f

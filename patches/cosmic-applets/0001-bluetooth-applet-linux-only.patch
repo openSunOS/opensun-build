@@ -1,0 +1,47 @@
+cosmic-applets: the Bluetooth applet (BlueZ via bluer) only on Linux.
+
+diff --git a/cosmic-applets/Cargo.toml b/cosmic-applets/Cargo.toml
+index 682fbd2..1f788c2 100644
+--- a/cosmic-applets/Cargo.toml
++++ b/cosmic-applets/Cargo.toml
+@@ -12,7 +12,6 @@ cosmic-app-list = { path = "../cosmic-app-list" }
+ cosmic-applet-audio = { path = "../cosmic-applet-audio" }
+ cosmic-applet-a11y = { path = "../cosmic-applet-a11y" }
+ cosmic-applet-battery = { path = "../cosmic-applet-battery" }
+-cosmic-applet-bluetooth = { path = "../cosmic-applet-bluetooth" }
+ cosmic-applet-minimize = { path = "../cosmic-applet-minimize" }
+ cosmic-applet-network = { path = "../cosmic-applet-network" }
+ cosmic-applet-notifications = { path = "../cosmic-applet-notifications" }
+@@ -28,3 +27,7 @@ libcosmic.workspace = true
+ tracing.workspace = true
+ tracing-subscriber.workspace = true
+ tracing-log.workspace = true
++
++# BlueZ (bluer) is Linux-only.
++[target.'cfg(target_os = "linux")'.dependencies]
++cosmic-applet-bluetooth = { path = "../cosmic-applet-bluetooth" }
+diff --git a/cosmic-applets/src/main.rs b/cosmic-applets/src/main.rs
+index df339cc..6b4ad4f 100644
+--- a/cosmic-applets/src/main.rs
++++ b/cosmic-applets/src/main.rs
+@@ -21,6 +21,7 @@ fn main() -> cosmic::iced::Result {
+         "cosmic-applet-a11y" => cosmic_applet_a11y::run(),
+         "cosmic-applet-audio" => cosmic_applet_audio::run(),
+         "cosmic-applet-battery" => cosmic_applet_battery::run(),
++        #[cfg(target_os = "linux")]
+         "cosmic-applet-bluetooth" => cosmic_applet_bluetooth::run(),
+         "cosmic-applet-minimize" => cosmic_applet_minimize::run(),
+         "cosmic-applet-network" => cosmic_applet_network::run(),
+diff --git a/justfile b/justfile
+index 73c97a5..67e1dbe 100644
+--- a/justfile
++++ b/justfile
+@@ -63,7 +63,7 @@ _install_secret_agent_policy:
+     install -Dm0644 cosmic-applet-network/data/dbus-1/system.d/com.system76.CosmicSettings.Applet.NetworkManager.SecretAgent.conf {{ sharedir }}/dbus-1/system.d/com.system76.CosmicSettings.Applet.NetworkManager.SecretAgent.conf
+ 
+ # Installs files into the system
+-install: (_install_bin 'cosmic-applets') (_link_applet 'cosmic-panel-button') (_install_applet 'com.system76.CosmicAppList' 'cosmic-app-list') (_install_default_schema 'cosmic-app-list') (_install_applet 'com.system76.CosmicAppletA11y' 'cosmic-applet-a11y') (_install_applet 'com.system76.CosmicAppletAudio' 'cosmic-applet-audio') (_install_applet 'com.system76.CosmicAppletInputSources' 'cosmic-applet-input-sources') (_install_applet 'com.system76.CosmicAppletBattery' 'cosmic-applet-battery') (_install_applet 'com.system76.CosmicAppletBluetooth' 'cosmic-applet-bluetooth') (_install_applet 'com.system76.CosmicAppletMinimize' 'cosmic-applet-minimize') (_install_applet 'com.system76.CosmicAppletNetwork' 'cosmic-applet-network') (_install_applet 'com.system76.CosmicAppletNotifications' 'cosmic-applet-notifications') (_install_applet 'com.system76.CosmicAppletOsk' 'cosmic-applet-osk') (_install_applet 'com.system76.CosmicAppletPower' 'cosmic-applet-power') (_install_applet 'com.system76.CosmicAppletStatusArea' 'cosmic-applet-status-area') (_install_applet 'com.system76.CosmicAppletTiling' 'cosmic-applet-tiling') (_install_applet 'com.system76.CosmicAppletTime' 'cosmic-applet-time') (_install_applet 'com.system76.CosmicAppletWorkspaces' 'cosmic-applet-workspaces') (_install_button 'com.system76.CosmicPanelAppButton' 'cosmic-panel-app-button') (_install_button 'com.system76.CosmicPanelLauncherButton' 'cosmic-panel-launcher-button') (_install_button 'com.system76.CosmicPanelWorkspacesButton' 'cosmic-panel-workspaces-button') _install_metainfo _install_status_notifier_watcher _install_secret_agent_policy
++install: (_install_bin 'cosmic-applets') (_link_applet 'cosmic-panel-button') (_install_applet 'com.system76.CosmicAppList' 'cosmic-app-list') (_install_default_schema 'cosmic-app-list') (_install_applet 'com.system76.CosmicAppletA11y' 'cosmic-applet-a11y') (_install_applet 'com.system76.CosmicAppletAudio' 'cosmic-applet-audio') (_install_applet 'com.system76.CosmicAppletInputSources' 'cosmic-applet-input-sources') (_install_applet 'com.system76.CosmicAppletBattery' 'cosmic-applet-battery') (_install_applet 'com.system76.CosmicAppletMinimize' 'cosmic-applet-minimize') (_install_applet 'com.system76.CosmicAppletNetwork' 'cosmic-applet-network') (_install_applet 'com.system76.CosmicAppletNotifications' 'cosmic-applet-notifications') (_install_applet 'com.system76.CosmicAppletOsk' 'cosmic-applet-osk') (_install_applet 'com.system76.CosmicAppletPower' 'cosmic-applet-power') (_install_applet 'com.system76.CosmicAppletStatusArea' 'cosmic-applet-status-area') (_install_applet 'com.system76.CosmicAppletTiling' 'cosmic-applet-tiling') (_install_applet 'com.system76.CosmicAppletTime' 'cosmic-applet-time') (_install_applet 'com.system76.CosmicAppletWorkspaces' 'cosmic-applet-workspaces') (_install_button 'com.system76.CosmicPanelAppButton' 'cosmic-panel-app-button') (_install_button 'com.system76.CosmicPanelLauncherButton' 'cosmic-panel-launcher-button') (_install_button 'com.system76.CosmicPanelWorkspacesButton' 'cosmic-panel-workspaces-button') _install_metainfo _install_status_notifier_watcher _install_secret_agent_policy
+ 
+ # Vendor Cargo dependencies locally
+ vendor:
