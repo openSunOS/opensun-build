@@ -1,0 +1,76 @@
+Re-arm emulated level-triggered sources after their events are dispatched.
+
+On pollers without level-triggered mode (illumos/Solaris event ports) calloop
+re-associated a level-triggered fd while converting its event, before the
+event was dispatched. The fd was still readable, so the port queued a stale
+event. After the dispatch drained the fd, the stale event woke the loop with
+nothing to read; a Channel then saw "callback not called" and re-pinged
+itself, a loop that never ends: every calloop channel, executor and ping
+spun at 100% CPU (cosmic-comp used two cores while idle).
+
+Re-arm those fds at the start of the next poll() instead. A source that is
+still ready fires again right away, as level-triggering requires.
+
+--- a/src/sys.rs
++++ b/src/sys.rs
+@@ -189,6 +189,12 @@
+     /// system call every time. It's better to use the intergrated system, if available.
+     level_triggered: Option<RefCell<HashMap<usize, (Raw, polling::Event)>>>,
+ 
++    /// Level-triggered sources that fired and must be re-armed. They are re-armed at the start of
++    /// the next `poll()`, after their events were dispatched: re-arming a source that is still
++    /// readable (its data not consumed yet) queues a stale event on oneshot pollers (event ports),
++    /// which wakes the loop again with nothing to read.
++    rearm: RefCell<Vec<usize>>,
++
+     pub(crate) timers: Rc<RefCell<TimerWheel>>,
+ }
+ 
+@@ -217,6 +223,7 @@
+             events: RefCell::new(Events::new()),
+             timers: Rc::new(RefCell::new(TimerWheel::new())),
+             level_triggered,
++            rearm: RefCell::new(Vec::new()),
+         })
+     }
+ 
+@@ -232,6 +239,20 @@
+             _ => timeout.or(next_timeout),
+         };
+ 
++        // Re-arm the emulated level-triggered sources that fired last time, now that their
++        // events have been dispatched. A source that is still ready fires again right away.
++        if let Some(level_triggered) = self.level_triggered.as_ref() {
++            let level_triggered = level_triggered.borrow();
++            for key in self.rearm.borrow_mut().drain(..) {
++                // Sources deregistered in the meantime are no longer in the map.
++                if let Some((source, interest)) = level_triggered.get(&key) {
++                    // SAFETY: The source is valid while it is registered.
++                    self.poller
++                        .modify(unsafe { Borrowed::borrow_raw(*source) }, *interest)?;
++                }
++            }
++        }
++
+         let mut events = self.events.borrow_mut();
+         events.clear();
+         self.poller.wait(&mut events, timeout)?;
+@@ -241,14 +262,11 @@
+         let mut poll_events = events
+             .iter()
+             .map(|ev| {
+-                // If we need to emulate level-triggered events...
++                // If we emulate level-triggered events and this source is level triggered,
++                // re-arm it on the next poll (see `rearm`).
+                 if let Some(level_triggered) = level_triggered.as_ref() {
+-                    // ...and this event is from a level-triggered source...
+-                    if let Some((source, interest)) = level_triggered.get(&ev.key) {
+-                        // ...then we need to re-register the source.
+-                        // SAFETY: The source is valid.
+-                        self.poller
+-                            .modify(unsafe { Borrowed::borrow_raw(*source) }, *interest)?;
++                    if level_triggered.contains_key(&ev.key) {
++                        self.rearm.borrow_mut().push(ev.key);
+                     }
+                 }
+ 

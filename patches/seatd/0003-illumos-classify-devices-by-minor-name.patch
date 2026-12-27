@@ -1,0 +1,51 @@
+illumos: seatd realpath()s device paths (/devices/pseudo/bochsdrm@0:card0,
+/devices/pseudo/evdev@0:event0); classify those by their minor name.
+
+diff --color -ru a/common/drm.c b/common/drm.c
+--- a/common/drm.c	2026-12-27 01:20:52.652193166 -0500
++++ b/common/drm.c	2026-12-27 01:20:52.886520123 -0500
+@@ -27,12 +27,26 @@
+ 	return ioctl(fd, DRM_IOCTL_DROP_MASTER, 0);
+ }
+ 
+-#if defined(__linux__) || defined(__NetBSD__) || defined(__sun)
++#if defined(__linux__) || defined(__NetBSD__)
+ int path_is_drm(const char *path) {
+ 	if (STR_HAS_PREFIX("/dev/dri/", path))
+ 		return 1;
+ 	return 0;
+ }
++#elif defined(__sun)
++/* seatd realpath()s device paths: /dev/dri/card0 becomes
++ * /devices/<...>/<driver>@<unit>:card0. Classify by the minor name. */
++int path_is_drm(const char *path) {
++	if (STR_HAS_PREFIX("/dev/dri/", path))
++		return 1;
++	if (STR_HAS_PREFIX("/devices/", path)) {
++		const char *minor = strrchr(path, ':');
++		return minor != NULL && (STR_HAS_PREFIX(":card", minor) ||
++					 STR_HAS_PREFIX(":renderD", minor) ||
++					 STR_HAS_PREFIX(":controlD", minor));
++	}
++	return 0;
++}
+ #elif defined(__FreeBSD__)
+ int path_is_drm(const char *path) {
+ 	if (STR_HAS_PREFIX("/dev/dri/", path))
+diff --color -ru a/common/evdev.c b/common/evdev.c
+--- a/common/evdev.c	2026-12-27 01:20:52.856196277 -0500
++++ b/common/evdev.c	2026-12-27 01:20:52.892149574 -0500
+@@ -24,6 +24,13 @@
+ int path_is_evdev(const char *path) {
+ 	static const char prefix[] = "/dev/input/event";
+ 	static const size_t prefixlen = STRLEN(prefix);
++#if defined(__sun)
++	/* seatd realpath()s device paths: /devices/pseudo/evdev@0:event0 */
++	if (strncmp("/devices/", path, STRLEN("/devices/")) == 0) {
++		const char *minor = strrchr(path, ':');
++		return minor != NULL && strncmp(":event", minor, STRLEN(":event")) == 0;
++	}
++#endif
+ 	return strncmp(prefix, path, prefixlen) == 0;
+ }
+ 

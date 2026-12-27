@@ -18,3 +18,8 @@ build_install() {
   install -Dm0644 data/tiling-exceptions.ron \
     "$DESTDIR/usr/share/cosmic/com.system76.CosmicSettings.WindowRules/v1/tiling_exception_defaults"
 }
+# Runtime: keymaps (xkbcommon), Xwayland for X11 clients, the KMS/input drivers.
+actions='depend fmri=pkg:/x11/keyboard/data-xkb type=require
+depend fmri=pkg:/x11/server/xwayland type=require
+depend fmri=pkg:/driver/opensun/evdev type=require
+depend fmri=pkg:/driver/opensun/bochs-drm type=optional'

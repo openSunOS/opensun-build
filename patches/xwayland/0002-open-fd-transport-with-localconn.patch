@@ -1,0 +1,48 @@
+illumos: hand -listenfd/-wm fds to the unix-socket transport Xtrans has (4).
+With LOCALCONN (illumos, Solaris) there is no socket-local transport (5).
+
+diff --color -ru a/os/connection.c b/os/connection.c
+--- a/os/connection.c	2026-12-27 01:44:57.716663100 -0500
++++ b/os/connection.c	2026-12-27 01:45:02.503480768 -0500
+@@ -988,6 +988,19 @@
+ }
+ 
+ /* Add a fd (from launchd or similar) to our listeners */
++/*
++ * Transport for unix-socket fds we are handed (-listenfd, -wm): Xtrans.c's
++ * TRANS_SOCKET_LOCAL_INDEX (5). Where LOCALCONN is defined (illumos and
++ * Solaris) the table has no socket-local transport, only TRANS_SOCKET_UNIX_INDEX
++ * (4), which handles the same fds; with 5, -wm fails with "Failed to add wm
++ * client" and every Wayland compositor's X11 window manager fails to start.
++ */
++#ifdef LOCALCONN
++#define OPEN_FD_TRANS_ID 4
++#else
++#define OPEN_FD_TRANS_ID 5
++#endif
++
+ void
+ ListenOnOpenFD(int fd, int noxauth)
+ {
+@@ -1023,10 +1036,8 @@
+         snprintf(port, sizeof(port), ":%d", atoi(display));
+     }
+ 
+-    /* Make our XtransConnInfo
+-     * TRANS_SOCKET_LOCAL_INDEX = 5 from Xtrans.c
+-     */
+-    ciptr = _XSERVTransReopenCOTSServer(5, fd, port);
++    /* Make our XtransConnInfo (see OPEN_FD_TRANS_ID) */
++    ciptr = _XSERVTransReopenCOTSServer(OPEN_FD_TRANS_ID, fd, port);
+     if (ciptr == NULL) {
+         ErrorF("Got NULL while trying to Reopen listen port.\n");
+         return;
+@@ -1061,7 +1072,7 @@
+     char port[20];
+ 
+     snprintf(port, sizeof(port), ":%d", atoi(display));
+-    ciptr = _XSERVTransReopenCOTSServer(5, fd, port);
++    ciptr = _XSERVTransReopenCOTSServer(OPEN_FD_TRANS_ID, fd, port);
+     if (ciptr == NULL)
+         return FALSE;
+ 

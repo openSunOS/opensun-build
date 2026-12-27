@@ -1,12 +1,12 @@
 # libudev-opensun: the libudev C API for illumos, the system libudev on OpenSun.
 # Its own project: https://github.com/openSunOS/libudev-opensun (for all illumos distributions).
-version=0.4.0
+version=0.4.1
 fmri=library/opensun/libudev
 summary="libudev API for illumos (device discovery for Wayland, Mesa, SDL, PipeWire, ...)"
 url=https://github.com/openSunOS/libudev-opensun
 license=MIT
 classification=System/Libraries
 git=https://github.com/openSunOS/libudev-opensun.git
-tag=v0.4.0
+tag=v0.4.1
 build=meson
 check=1

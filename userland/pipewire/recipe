@@ -1,0 +1,15 @@
+# PipeWire: libpipewire + SPA (core loop, support plugins, audioconvert).
+# First step of the audio stack: COSMIC's settings daemon and portal link it.
+# No ALSA/OSS sink yet; device plugins and the daemon come next.
+version=1.6.12
+fmri=library/opensun/pipewire
+prefix=/usr/lib/opensun
+summary="PipeWire multimedia framework (core libraries)"
+url=https://pipewire.org
+license=MIT
+classification="System/Multimedia Libraries"
+git=https://gitlab.freedesktop.org/pipewire/pipewire.git
+tag=1.6.12
+build=meson
+meson_opts="-Dauto_features=disabled -Dspa-plugins=enabled -Dsupport=enabled -Daudioconvert=enabled -Daudiomixer=enabled -Dcontrol=enabled -Dsession-managers=[] -Ddocs=disabled -Dman=disabled -Dexamples=disabled -Dtests=disabled -Dpipewire-jack=disabled -Dpipewire-v4l2=disabled -Dpipewire-alsa=disabled -Dtest=disabled -Dc_args=['-D__EXTENSIONS__','-D_XOPEN_SOURCE=600'] -Dc_link_args=['-lsocket','-lnsl','-Wl,-R/usr/lib/opensun/lib/amd64']"
+check=0

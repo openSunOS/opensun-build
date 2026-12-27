@@ -13,3 +13,6 @@ meson_opts="-Dglamor=false -Dxdmcp=false -Dlibdecor=false -Dlibunwind=false -Ddo
 check=0
 # OI keeps libXfont2 and friends in /usr/lib/xorg/amd64 without a RUNPATH hint.
 LDFLAGS="$LDFLAGS -Wl,-R/usr/lib/xorg/amd64"
+# Xwayland compiles keymaps with xkbcomp at startup.
+actions='depend fmri=pkg:/x11/keyboard/xkbcomp type=require
+depend fmri=pkg:/x11/keyboard/data-xkb type=require'

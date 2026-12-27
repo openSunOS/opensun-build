@@ -1,6 +1,11 @@
 #!/bin/sh
 # SMF method for svc:/system/opensun/input (a "child" service: exec's inputd).
 
+# X11 socket and named-pipe dirs: /tmp is tmpfs, so make them every boot.
+for d in /tmp/.X11-unix /tmp/.X11-pipe; do
+	mkdir -p $d && chmod 1777 $d
+done
+
 # /dev links: devlink.tab is not packageable, so add the rules once.
 tab=/etc/devlink.tab
 add() { grep -q "$1" $tab || printf '%s\n' "$2" >> $tab; }

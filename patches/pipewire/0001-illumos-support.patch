@@ -1,0 +1,441 @@
+illumos support: byte swapping, alloca, peer credentials (getpeerucred), gettid,
+rlimits that exist, no O_PATH, no memfd (mkostemp), no CPU affinity masks,
+getexecname, stat instead of d_type, CPU count from sysconf, no MONOTONIC_RAW;
+network streaming and pulse modules not built on illumos yet.
+
+diff --git a/spa/include/spa/utils/defs.h b/spa/include/spa/utils/defs.h
+index 371b1e6..eee480c 100644
+--- a/spa/include/spa/utils/defs.h
++++ b/spa/include/spa/utils/defs.h
+@@ -10,6 +10,9 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <stddef.h>
++#if defined(__sun)
++#include <alloca.h>	/* glibc declares alloca in <stdlib.h>; illumos does not */
++#endif
+ #include <stdio.h>
+ 
+ #ifdef __cplusplus
+diff --git a/spa/include/spa/utils/endian.h b/spa/include/spa/utils/endian.h
+index 2d002d4..23afe43 100644
+--- a/spa/include/spa/utils/endian.h
++++ b/spa/include/spa/utils/endian.h
+@@ -18,6 +18,11 @@
+ #define bswap_16 _byteswap_ushort
+ #define bswap_32 _byteswap_ulong
+ #define bswap_64 _byteswap_uint64
++#elif defined(__sun)
++#include <endian.h>
++#define bswap_16 __builtin_bswap16
++#define bswap_32 __builtin_bswap32
++#define bswap_64 __builtin_bswap64
+ #else
+ #include <endian.h>
+ #include <byteswap.h>
+diff --git a/spa/plugins/support/cpu.c b/spa/plugins/support/cpu.c
+index c2c419f..48c2c9c 100644
+--- a/spa/plugins/support/cpu.c
++++ b/spa/plugins/support/cpu.c
+@@ -92,7 +92,13 @@ impl_cpu_force_flags(void *object, uint32_t flags)
+ 	return 0;
+ }
+ 
+-#ifndef __FreeBSD__
++#if defined(__sun)
++static uint32_t get_count(struct impl *this)
++{
++	long n = sysconf(_SC_NPROCESSORS_ONLN);
++	return n > 0 ? (uint32_t)n : 1;
++}
++#elif !defined(__FreeBSD__)
+ static uint32_t get_count(struct impl *this)
+ {
+ 	cpu_set_t cpuset;
+diff --git a/spa/plugins/support/logger.c b/spa/plugins/support/logger.c
+index 6ea5f31..0568b60 100644
+--- a/spa/plugins/support/logger.c
++++ b/spa/plugins/support/logger.c
+@@ -8,6 +8,9 @@
+ #include <errno.h>
+ #include <stdio.h>
+ #include <time.h>
++#ifndef CLOCK_MONOTONIC_RAW
++#define CLOCK_MONOTONIC_RAW CLOCK_MONOTONIC
++#endif
+ #include <fnmatch.h>
+ 
+ #include <spa/support/log.h>
+diff --git a/spa/tests/stress-ringbuffer.c b/spa/tests/stress-ringbuffer.c
+index 6fb7dd4..9e8d3f5 100644
+--- a/spa/tests/stress-ringbuffer.c
++++ b/spa/tests/stress-ringbuffer.c
+@@ -7,6 +7,11 @@
+ 
+ #include <spa/utils/ringbuffer.h>
+ 
++#if defined(__sun)
++#include <sys/processor.h>
++#define sched_getcpu() ((int)getcpuid())
++#endif
++
+ #define DEFAULT_SIZE 0x2000
+ #define ARRAY_SIZE 63
+ #define MAX_VALUE 0x10000
+diff --git a/src/modules/meson.build b/src/modules/meson.build
+index 59f46ae..9305515 100644
+--- a/src/modules/meson.build
++++ b/src/modules/meson.build
+@@ -1,3 +1,7 @@
++# illumos: the network streaming modules use Linux multicast ioctls
++# (SIOCGIFINDEX, ip_mreqn) and pulse uses statfs; not built there yet.
++is_illumos = host_machine.system() == 'sunos'
++
+ subdir('module-rt')
+ 
+ # The list of "main" source files for modules, the ones that have the
+@@ -151,6 +155,7 @@ else
+ endif
+ summary({'Opus with custom modes for NetJack2': opus_custom_dep}, bool_yn: true, section: 'Streaming between daemons')
+ 
++if not is_illumos
+ pipewire_module_netjack2_driver = shared_library('pipewire-module-netjack2-driver',
+   [ 'module-netjack2-driver.c' ],
+   include_directories : [configinc],
+@@ -159,7 +164,9 @@ pipewire_module_netjack2_driver = shared_library('pipewire-module-netjack2-drive
+   install_rpath: modules_install_dir,
+   dependencies : [spa_dep, mathlib, dl_lib, pipewire_dep, opus_custom_dep],
+ )
++endif
+ 
++if not is_illumos
+ pipewire_module_netjack2_manager = shared_library('pipewire-module-netjack2-manager',
+   [ 'module-netjack2-manager.c' ],
+   include_directories : [configinc],
+@@ -168,6 +175,7 @@ pipewire_module_netjack2_manager = shared_library('pipewire-module-netjack2-mana
+   install_rpath: modules_install_dir,
+   dependencies : [spa_dep, mathlib, dl_lib, pipewire_dep, opus_custom_dep],
+ )
++endif
+ 
+ pipewire_module_parametric_equalizer = shared_library('pipewire-module-parametric-equalizer',
+   [ 'module-parametric-equalizer.c' ],
+@@ -398,6 +406,7 @@ if flatpak_support
+   pipewire_module_protocol_pulse_deps += glib2_dep
+ endif
+ 
++if not is_illumos
+ pipewire_module_protocol_pulse = shared_library('pipewire-module-protocol-pulse',
+   pipewire_module_protocol_pulse_sources,
+   include_directories : [configinc],
+@@ -406,6 +415,7 @@ pipewire_module_protocol_pulse = shared_library('pipewire-module-protocol-pulse'
+   install_rpath: modules_install_dir,
+   dependencies : pipewire_module_protocol_pulse_deps,
+ )
++endif
+ 
+ build_module_pulse_tunnel = pulseaudio_dep.found()
+   if build_module_pulse_tunnel
+@@ -630,6 +640,7 @@ summary({'raop-sink (requires OpenSSL)': build_module_raop}, bool_yn: true, sect
+ roc_dep = dependency('roc', version: '>= 0.4.0', required: get_option('roc'))
+ summary({'ROC': roc_dep.found()}, bool_yn: true, section: 'Streaming between daemons')
+ 
++if not is_illumos
+ pipewire_module_rtp_source = shared_library('pipewire-module-rtp-source',
+   [ 'module-rtp-source.c' ],
+   include_directories : [configinc],
+@@ -638,7 +649,9 @@ pipewire_module_rtp_source = shared_library('pipewire-module-rtp-source',
+   install_rpath: modules_install_dir,
+   dependencies : [pipewire_module_rtp_common_dep],
+ )
++endif
+ 
++if not is_illumos
+ pipewire_module_rtp_sink = shared_library('pipewire-module-rtp-sink',
+   [ 'module-rtp-sink.c' ],
+   include_directories : [configinc],
+@@ -647,6 +660,7 @@ pipewire_module_rtp_sink = shared_library('pipewire-module-rtp-sink',
+   install_rpath: modules_install_dir,
+   dependencies : [pipewire_module_rtp_common_dep],
+ )
++endif
+ 
+ build_module_rtp_session = avahi_dep.found()
+ if build_module_rtp_session
+@@ -661,6 +675,7 @@ if build_module_rtp_session
+   )
+ endif
+ 
++if not is_illumos
+ pipewire_module_rtp_sap = shared_library('pipewire-module-rtp-sap',
+   [ 'module-rtp-sap.c' ],
+   include_directories : [configinc],
+@@ -669,7 +684,9 @@ pipewire_module_rtp_sap = shared_library('pipewire-module-rtp-sap',
+   install_rpath: modules_install_dir,
+   dependencies : [mathlib, dl_lib, rt_lib, pipewire_dep],
+ )
++endif
+ 
++if not is_illumos
+ pipewire_module_vban_send = shared_library('pipewire-module-vban-send',
+   [ 'module-vban-send.c',
+     'module-vban/stream.c' ],
+@@ -679,7 +696,9 @@ pipewire_module_vban_send = shared_library('pipewire-module-vban-send',
+   install_rpath: modules_install_dir,
+   dependencies : [mathlib, dl_lib, rt_lib, pipewire_dep],
+ )
++endif
+ 
++if not is_illumos
+ pipewire_module_vban_recv = shared_library('pipewire-module-vban-recv',
+   [ 'module-vban-recv.c',
+     'module-vban/stream.c' ],
+@@ -689,6 +708,7 @@ pipewire_module_vban_recv = shared_library('pipewire-module-vban-recv',
+   install_rpath: modules_install_dir,
+   dependencies : [mathlib, dl_lib, rt_lib, pipewire_dep],
+ )
++endif
+ 
+ build_module_roc = roc_dep.found()
+ if build_module_roc
+diff --git a/src/modules/module-protocol-native.c b/src/modules/module-protocol-native.c
+index d7e565d..298a70d 100644
+--- a/src/modules/module-protocol-native.c
++++ b/src/modules/module-protocol-native.c
+@@ -25,6 +25,9 @@
+ #if defined(__FreeBSD__) || defined(__MidnightBSD__)
+ #include <sys/ucred.h>
+ #endif
++#if defined(__sun)
++#include <ucred.h>
++#endif
+ 
+ #include <spa/pod/parser.h>
+ #include <spa/pod/builder.h>
+@@ -662,6 +665,18 @@ static struct client_data *client_new(struct server *s, int fd)
+ 		// this is what Linuxulator does at the moment, see sys/compat/linux/linux_socket.c
+ 		pw_properties_set(props, PW_KEY_SEC_LABEL, "unconfined");
+ 	}
++#elif defined(__sun)
++	{
++		ucred_t *uc = NULL;
++		if (getpeerucred(fd, &uc) < 0) {
++			pw_log_warn("server %p: no peercred: %m", s);
++		} else {
++			pw_properties_setf(props, PW_KEY_SEC_PID, "%d", (int)ucred_getpid(uc));
++			pw_properties_setf(props, PW_KEY_SEC_UID, "%d", (int)ucred_geteuid(uc));
++			pw_properties_setf(props, PW_KEY_SEC_GID, "%d", (int)ucred_getegid(uc));
++			ucred_free(uc);
++		}
++	}
+ #endif
+ 
+ 	pw_properties_setf(props, PW_KEY_MODULE_ID, "%d", d->module->global->id);
+diff --git a/src/modules/module-rt.c b/src/modules/module-rt.c
+index a090bfd..2a8bc9d 100644
+--- a/src/modules/module-rt.c
++++ b/src/modules/module-rt.c
+@@ -43,6 +43,9 @@
+ #include <fcntl.h>
+ #include <unistd.h>
+ #include <pthread.h>
++#if defined(__sun)
++#include <sys/lwp.h>
++#endif
+ #include <sys/resource.h>
+ #include <sys/syscall.h>
+ 
+@@ -260,6 +263,8 @@ static pid_t _gettid(void)
+ #elif defined(__GNU__)
+        mach_port_t thread = hurd_thread_self();
+        return (pid_t)thread;
++#elif defined(__sun)
++	return (pid_t)_lwp_self();
+ #else
+ #error "No gettid impl"
+ #endif
+diff --git a/src/pipewire/conf.c b/src/pipewire/conf.c
+index ccd4307..8739d11 100644
+--- a/src/pipewire/conf.c
++++ b/src/pipewire/conf.c
+@@ -11,6 +11,9 @@
+ #include <sys/mman.h>
+ #include <sys/types.h>
+ #include <fcntl.h>
++#ifndef O_PATH
++#define O_PATH 0	/* illumos: a plain O_RDONLY directory fd does the job */
++#endif
+ #include <unistd.h>
+ #include <sys/wait.h>
+ #include <dirent.h>
+diff --git a/src/pipewire/context.c b/src/pipewire/context.c
+index 82ce4c0..8527cc2 100644
+--- a/src/pipewire/context.c
++++ b/src/pipewire/context.c
+@@ -351,16 +351,34 @@ static int adjust_rlimits(const struct spa_dict *dict)
+ 		[RLIMIT_CPU]        = "cpu",
+ 		[RLIMIT_DATA]       = "data",
+ 		[RLIMIT_FSIZE]      = "fsize",
++#ifdef RLIMIT_LOCKS
+ 		[RLIMIT_LOCKS]      = "locks",
++#endif
++#ifdef RLIMIT_MEMLOCK
+ 		[RLIMIT_MEMLOCK]    = "memlock",
++#endif
++#ifdef RLIMIT_MSGQUEUE
+ 		[RLIMIT_MSGQUEUE]   = "msgqueue",
++#endif
++#ifdef RLIMIT_NICE
+ 		[RLIMIT_NICE]       = "nice",
++#endif
+ 		[RLIMIT_NOFILE]     = "nofile",
++#ifdef RLIMIT_NPROC
+ 		[RLIMIT_NPROC]      = "nproc",
++#endif
++#ifdef RLIMIT_RSS
+ 		[RLIMIT_RSS]        = "rss",
++#endif
++#ifdef RLIMIT_RTPRIO
+ 		[RLIMIT_RTPRIO]     = "rtprio",
++#endif
++#ifdef RLIMIT_RTTIME
+ 		[RLIMIT_RTTIME]     = "rttime",
++#endif
++#ifdef RLIMIT_SIGPENDING
+ 		[RLIMIT_SIGPENDING] = "sigpending",
++#endif
+ 		[RLIMIT_STACK]      = "stack",
+ 	};
+ 	int res;
+diff --git a/src/pipewire/impl-module.c b/src/pipewire/impl-module.c
+index d670f88..9938df4 100644
+--- a/src/pipewire/impl-module.c
++++ b/src/pipewire/impl-module.c
+@@ -74,8 +74,13 @@ static char *find_module(const char *path, const char *name, int level)
+ 		if (newpath == NULL)
+ 			break;
+ 
++#if defined(__sun)
++		/* illumos dirents have no d_type */
++		if (stat(newpath, &s) == 0 && S_ISDIR(s.st_mode)) {
++#else
+ 		if (entry->d_type == DT_DIR ||
+ 		    (entry->d_type == DT_UNKNOWN && stat(newpath, &s) == 0 && S_ISDIR(s.st_mode))) {
++#endif
+ 			filename = find_module(newpath, name, level - 1);
+ 			if (filename)
+ 				return filename;
+diff --git a/src/pipewire/mem.c b/src/pipewire/mem.c
+index 3072c99..ef2a559 100644
+--- a/src/pipewire/mem.c
++++ b/src/pipewire/mem.c
+@@ -27,7 +27,7 @@ PW_LOG_TOPIC_EXTERN(log_mem);
+ #define PW_LOG_TOPIC_DEFAULT log_mem
+ 
+ #if !defined(__FreeBSD__) && !defined(__MidnightBSD__) && !defined(__GNU__) \
+-       && !defined(HAVE_MEMFD_CREATE)
++       && !defined(__sun) && !defined(HAVE_MEMFD_CREATE)
+ /*
+  * No glibc wrappers exist for memfd_create(2), so provide our own.
+  *
+@@ -44,7 +44,7 @@ static inline int memfd_create(const char *name, unsigned int flags)
+ #define HAVE_MEMFD_CREATE 1
+ #endif
+ 
+-#if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__GNU__)
++#if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__GNU__) || defined(__sun)
+ #define MAP_LOCKED 0
+ #endif
+ 
+diff --git a/src/pipewire/pipewire.c b/src/pipewire/pipewire.c
+index 89d0518..602b9e4 100644
+--- a/src/pipewire/pipewire.c
++++ b/src/pipewire/pipewire.c
+@@ -8,8 +8,10 @@
+ #include <limits.h>
+ #include <stdio.h>
+ #if !defined(__FreeBSD__) && !defined(__MidnightBSD__) && !defined(__GNU__)
++#if !defined(__sun)
+ #include <sys/prctl.h>
+ #endif
++#endif
+ #include <pwd.h>
+ #include <errno.h>
+ #include <dlfcn.h>
+@@ -683,7 +685,17 @@ static void init_prgname(void)
+ 		}
+ 	}
+ #endif
+-#if !defined(__FreeBSD__) && !defined(__MidnightBSD__) && !defined(__GNU__)
++#if defined(__sun)
++	{
++		const char *exe = getexecname();
++		if (exe != NULL) {
++			const char *base = strrchr(exe, '/');
++			snprintf(name, sizeof(name), "%s", base ? base + 1 : exe);
++			prgname = name;
++			return;
++		}
++	}
++#elif !defined(__FreeBSD__) && !defined(__MidnightBSD__) && !defined(__GNU__)
+ 	{
+ 		if (prctl(PR_GET_NAME, (unsigned long) name, 0, 0, 0) == 0) {
+ 			prgname = name;
+diff --git a/src/pipewire/private.h b/src/pipewire/private.h
+index 72421d8..30070e7 100644
+--- a/src/pipewire/private.h
++++ b/src/pipewire/private.h
+@@ -24,7 +24,7 @@
+ extern "C" {
+ #endif
+ 
+-#if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__GNU__)
++#if defined(__FreeBSD__) || defined(__MidnightBSD__) || defined(__GNU__) || defined(__sun)
+ struct ucred {
+ };
+ #endif
+diff --git a/src/pipewire/thread.c b/src/pipewire/thread.c
+index 3af0b4a..be5d91b 100644
+--- a/src/pipewire/thread.c
++++ b/src/pipewire/thread.c
+@@ -29,6 +29,11 @@ do {									\
+ 	}								\
+ } while(false);
+ 
++#ifndef SCHED_RESET_ON_FORK
++#define SCHED_RESET_ON_FORK 0
++#endif
++
++#if !defined(__sun)
+ static int parse_affinity(const char *affinity, cpu_set_t *set)
+ {
+ 	struct spa_json it[1];
+@@ -44,6 +49,7 @@ static int parse_affinity(const char *affinity, cpu_set_t *set)
+         }
+ 	return 0;
+ }
++#endif /* !__sun */
+ 
+ SPA_EXPORT
+ void *pw_thread_fill_attr(const struct spa_dict *props, void *_attr)
+@@ -78,12 +84,20 @@ int pthread_setname_np(pthread_t thread, const char *name)
+ int pthread_setname_np(pthread_t thread, const char *name) { return 0; }
+ #endif
+ 
++#if !defined(__sun)
+ static int thread_setaffinity(pthread_t thread, const char *affinity)
+ {
+ 	cpu_set_t set;
+ 	parse_affinity(affinity, &set);
+ 	return -pthread_setaffinity_np(thread, sizeof(set), &set);
+ }
++#else
++/* illumos binds threads with processor_bind(2), not cpu_set_t masks */
++static int thread_setaffinity(pthread_t thread, const char *affinity)
++{
++	return -ENOTSUP;
++}
++#endif
+ 
+ static struct spa_thread *impl_create(void *object,
+ 			const struct spa_dict *props,

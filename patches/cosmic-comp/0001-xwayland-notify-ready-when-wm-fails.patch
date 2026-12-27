@@ -1,0 +1,20 @@
+Xwayland: report ready to the session when the X11 WM fails to start.
+
+Every other Xwayland failure path calls notify_ready(); this one returned,
+so cosmic-session waited forever for the compositor's environment and
+never started the panel, background or anything else.
+
+diff --git a/src/xwayland.rs b/src/xwayland.rs
+index b977d99..d2fb542 100644
+--- a/src/xwayland.rs
++++ b/src/xwayland.rs
+@@ -167,6 +167,9 @@ impl State {
+                         Ok(wm) => wm,
+                         Err(err) => {
+                             error!(?err, "Failed to start Xwayland WM");
++                            // Still tell cosmic-session we are up: without X11
++                            // the desktop works, without the ready message it hangs.
++                            data.notify_ready();
+                             return;
+                         }
+                     };
