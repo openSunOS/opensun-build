@@ -155,6 +155,9 @@ typedef struct evdev_dev {
 	uint8_t		d_snd[NBYTES(SND_MAX)];
 	int32_t		d_rep[2];
 	boolean_t	d_dirty;	/* events since the last SYN_REPORT */
+	uint_t		d_nreaders;	/* open, not revoked */
+	boolean_t	d_changed;	/* readers or LEDs changed: owner POLLPRI */
+	struct evdev_open *d_owner;	/* the uinput open that created it */
 	list_t		d_readers;
 	struct evdev_open *d_grab;
 } evdev_dev_t;
@@ -246,6 +249,31 @@ dev_bits(evdev_dev_t *d, uint_t ev, uint_t *maxp)
 	}
 }
 
+/*
+ * OpenSun extension: tell the uinput owner that the number of active readers
+ * or the LED state changed (POLLPRI on the uinput fd), so a bridge can take a
+ * device only while someone reads it, and give the console its keyboard back
+ * on VT switch, when seatd revokes the compositor's fds. d_lock held.
+ */
+static void
+dev_changed(evdev_dev_t *d)
+{
+	d->d_changed = B_TRUE;
+	if (d->d_owner != NULL)
+		pollwakeup(&d->d_owner->o_ph, POLLPRI | POLLRDBAND);
+}
+
+/* A reader stops counting (closed, revoked or device gone). d_lock held. */
+static void
+reader_gone(evdev_dev_t *d, evdev_open_t *o)
+{
+	if (!o->o_revoked) {
+		o->o_revoked = B_TRUE;
+		d->d_nreaders--;
+		dev_changed(d);
+	}
+}
+
 /* Queue one event for a reader; on overflow drop the queue and say so. */
 static void
 reader_push(evdev_open_t *o, const ev_t *e)
@@ -326,7 +354,7 @@ dev_hangup(evdev_dev_t *d)
 	d->d_grab = NULL;
 	for (o = list_head(&d->d_readers); o != NULL;
 	    o = list_next(&d->d_readers, o)) {
-		o->o_revoked = B_TRUE;
+		reader_gone(d, o);
 		cv_broadcast(&o->o_cv);
 		pollwakeup(&o->o_ph, POLLHUP | POLLERR);
 	}
@@ -415,6 +443,7 @@ evdev_open(dev_t *devp, int flag, int otyp, cred_t *cr)
 	if (m == MINOR_UINPUT) {
 		o->o_kind = O_UINPUT;
 		o->o_dev = dev_alloc();
+		o->o_dev->d_owner = o;
 	} else {
 		o->o_kind = O_READER;
 		o->o_dev = d;
@@ -424,6 +453,10 @@ evdev_open(dev_t *devp, int flag, int otyp, cred_t *cr)
 		mutex_enter(&d->d_lock);
 		o->o_revoked = !d->d_active;
 		list_insert_tail(&d->d_readers, o);
+		if (!o->o_revoked) {
+			d->d_nreaders++;
+			dev_changed(d);
+		}
 		mutex_exit(&d->d_lock);
 	}
 	*devp = makedevice(getmajor(*devp), o->o_minor);
@@ -453,10 +486,15 @@ evdev_close(dev_t dev, int flag, int otyp, cred_t *cr)
 	id = o->o_minor - MINOR_CLONE0;
 	if (o->o_kind == O_UINPUT) {
 		uinput_destroy(o);
+		mutex_enter(&d->d_lock);
+		d->d_owner = NULL;
+		mutex_exit(&d->d_lock);
+		pollhead_clean(&o->o_ph);
 	} else {
 		mutex_enter(&d->d_lock);
 		if (d->d_grab == o)
 			d->d_grab = NULL;
+		reader_gone(d, o);
 		list_remove(&d->d_readers, o);
 		mutex_exit(&d->d_lock);
 		pollhead_clean(&o->o_ph);
@@ -582,6 +620,7 @@ evdev_write(dev_t dev, struct uio *uio, cred_t *cr)
 		} else if (e.type == EV_LED && e.code <= LED_MAX) {
 			/* readers may set LEDs; the bridge applies them later */
 			bit_put(d->d_led, e.code, e.value != 0);
+			dev_changed(d);
 		}
 		mutex_exit(&d->d_lock);
 	}
@@ -598,7 +637,12 @@ evdev_chpoll(dev_t dev, short events, int anyyet, short *reventsp,
 	if (o == NULL)
 		return (ENXIO);
 	if (o->o_kind == O_UINPUT) {
-		*reventsp = events & (POLLOUT | POLLWRNORM);
+		rev = events & (POLLOUT | POLLWRNORM);
+		if (*(volatile boolean_t *)&o->o_dev->d_changed)
+			rev |= events & (POLLPRI | POLLRDBAND);
+		*reventsp = rev;
+		if ((rev == 0 && !anyyet) || (events & POLLET))
+			*phpp = &o->o_ph;
 		return (0);
 	}
 	/*
@@ -628,7 +672,7 @@ uinput_ioctl(evdev_open_t *o, int cmd, intptr_t arg, int mode, int *rvalp)
 		return (ENOTTY);
 	if (nr == 1 || nr == 2 || nr == 44)
 		;	/* create, destroy, sysname: allowed any time */
-	else if (d->d_active && nr != 45)
+	else if (d->d_active && nr != 45 && nr != 200 && nr != 201)
 		return (EINVAL);	/* no changes after UI_DEV_CREATE */
 
 	switch (nr) {
@@ -703,6 +747,25 @@ uinput_ioctl(evdev_open_t *o, int cmd, intptr_t arg, int mode, int *rvalp)
 		if (nr != 100)
 			bit_put(d->d_evbit, ev[nr - 100], B_TRUE);
 		return (0);
+	}
+	case 200: {			/* OpenSun: active readers; clears POLLPRI */
+		uint_t v;
+
+		mutex_enter(&d->d_lock);
+		v = d->d_nreaders;
+		d->d_changed = B_FALSE;
+		mutex_exit(&d->d_lock);
+		return (ddi_copyout(&v, (void *)arg, sizeof (v), mode) ?
+		    EFAULT : 0);
+	}
+	case 201: {			/* OpenSun: LED bits (EV_LED codes) */
+		uint_t v = 0;
+
+		mutex_enter(&d->d_lock);
+		bcopy(d->d_led, &v, sizeof (d->d_led));
+		mutex_exit(&d->d_lock);
+		return (ddi_copyout(&v, (void *)arg, sizeof (v), mode) ?
+		    EFAULT : 0);
 	}
 	case 108:			/* UI_SET_PHYS: accepted, not stored */
 		return (0);
@@ -837,7 +900,7 @@ reader_ioctl(evdev_open_t *o, int cmd, intptr_t arg, int mode, int *rvalp)
 		if (arg != 0)
 			return (EINVAL);
 		mutex_enter(&d->d_lock);
-		o->o_revoked = B_TRUE;
+		reader_gone(d, o);
 		if (d->d_grab == o)
 			d->d_grab = NULL;
 		cv_broadcast(&o->o_cv);
