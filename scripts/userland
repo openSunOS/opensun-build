@@ -122,6 +122,8 @@ cat > transforms <<'T'
 <transform dir path=(lib/svc/manifest|lib/svc/manifest/.*|usr/kernel|usr/kernel/drv|usr/kernel/drv/amd64|kernel|kernel/drv|kernel/drv/amd64)\$ -> set group sys>
 # OpenIndiana's icon themes (hicolor, Adwaita) deliver their dirs with group other.
 <transform dir path=usr/share/icons(/.*)?\$ -> set group other>
+# SMF manifests: import on install, not only at the next boot.
+<transform file path=lib/svc/manifest/.*\.xml\$ -> default restart_fmri svc:/system/manifest-import:default>
 T
 printf "%s\n" "\${transforms:-}" >> transforms
 cat > head.p5m <<H

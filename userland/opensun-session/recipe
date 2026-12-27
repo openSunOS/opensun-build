@@ -1,0 +1,21 @@
+# opensun-session: start COSMIC on the console. seatd runs as SMF service
+# svc:/system/opensun/seatd; users in group staff run opensun-desktop after
+# logging in on the console. (A graphical greeter comes later.)
+version=0.1.0
+fmri=desktop/opensun/session
+summary="OpenSun desktop session: seatd service and opensun-desktop"
+url=https://github.com/openSunOS/opensun-build
+license=CDDL-1.0
+classification="Desktop (GNOME)/Sessions"
+tarball=local
+sha256=SKIP
+build=custom
+build_custom() {
+  cd "$w/apps/opensun-session"
+  install -Dm0644 smf/opensun-seatd.xml $DESTDIR/lib/svc/manifest/system/opensun-seatd.xml
+  install -Dm0555 smf/opensun-seatd $DESTDIR/lib/svc/method/opensun-seatd
+  install -Dm0555 bin/opensun-desktop $DESTDIR/usr/bin/opensun-desktop
+}
+actions='depend fmri=pkg:/library/opensun/seatd type=require
+depend fmri=pkg:/desktop/cosmic/cosmic-session type=require
+depend fmri=pkg:/driver/opensun/evdev type=require'

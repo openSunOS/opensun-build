@@ -1,0 +1,5 @@
+#!/sbin/sh
+# SMF start method for svc:/system/opensun/seatd.
+. /lib/svc/share/smf_include.sh
+rm -f /var/run/seatd.sock
+exec /usr/lib/opensun/bin/seatd -g staff
