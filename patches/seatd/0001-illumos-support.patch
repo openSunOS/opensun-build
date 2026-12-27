@@ -1,0 +1,129 @@
+diff --git a/common/drm.c b/common/drm.c
+index 06d6720..3ab640b 100644
+--- a/common/drm.c
++++ b/common/drm.c
+@@ -4,6 +4,12 @@
+ 
+ #include "drm.h"
+ 
++#if defined(__sun)
++/* illumos drm (gfx-drm) uses the Linux ioctl encoding: _IO(type, nr) = type << 8 | nr. */
++#undef _IO
++#define _IO(type, nr) (((type) << 8) | (nr))
++#endif
++
+ // From libdrm
+ #define DRM_IOCTL_BASE        'd'
+ #define DRM_IO(nr)            _IO(DRM_IOCTL_BASE, nr)
+@@ -21,7 +27,7 @@ int drm_drop_master(int fd) {
+ 	return ioctl(fd, DRM_IOCTL_DROP_MASTER, 0);
+ }
+ 
+-#if defined(__linux__) || defined(__NetBSD__)
++#if defined(__linux__) || defined(__NetBSD__) || defined(__sun)
+ int path_is_drm(const char *path) {
+ 	if (STR_HAS_PREFIX("/dev/dri/", path))
+ 		return 1;
+diff --git a/common/terminal.c b/common/terminal.c
+index 570cd7f..c0c121d 100644
+--- a/common/terminal.c
++++ b/common/terminal.c
+@@ -26,6 +26,14 @@
+ #define K_ENABLE  K_XLATE
+ #define K_DISABLE K_RAW
+ #define FRSIG     0 // unimplemented
++#elif defined(__sun)
++/* illumos: Linux-style VT ioctls in <sys/vt.h>, KDSETMODE in <sys/kd.h>. */
++#include <sys/kd.h>
++#include <sys/vt.h>
++#define FRSIG     0
++#define KDSKBMODE 0 /* unused: terminal_set_keyboard returns early */
++#define K_ENABLE  0
++#define K_DISABLE 0
+ #else
+ #error Unsupported platform
+ #endif
+@@ -147,6 +155,14 @@ static int get_tty_path(int tty, char path[static TTYPATHLEN]) {
+ 	}
+ 	return 0;
+ }
++#elif defined(__sun)
++static int get_tty_path(int tty, char path[static TTYPATHLEN]) {
++	assert(tty >= 0);
++	if (snprintf(path, TTYPATHLEN, "/dev/vt/%d", tty) == -1) {
++		return -1;
++	}
++	return 0;
++}
+ #else
+ #error Unsupported platform
+ #endif
+@@ -166,7 +182,7 @@ int terminal_open(int vt) {
+ }
+ 
+ int terminal_current_vt(int fd) {
+-#if defined(__linux__) || defined(__NetBSD__)
++#if defined(__linux__) || defined(__NetBSD__) || defined(__sun)
+ 	struct vt_stat st;
+ 	int res = ioctl(fd, VT_GETSTATE, &st);
+ 	if (res == -1) {
+@@ -242,6 +258,12 @@ int terminal_ack_acquire(int fd) {
+ 
+ int terminal_set_keyboard(int fd, bool enable) {
+ 	log_debugf("Setting KD keyboard state to %d", enable);
++#if defined(__sun)
++	/* illumos has no KDSKBMODE; raw keyboard handling belongs to the OpenSun
++	 * input backend (docs/wayland-plan.md, phase 3). */
++	(void)fd;
++	return 0;
++#endif
+ 	if (ioctl(fd, KDSKBMODE, enable ? K_ENABLE : K_DISABLE) == -1) {
+ 		log_errorf("Could not set KD keyboard mode to %s: %s",
+ 			   enable ? "enabled" : "disabled", strerror(errno));
+diff --git a/meson.build b/meson.build
+index 7a0e4a8..71b194c 100644
+--- a/meson.build
++++ b/meson.build
+@@ -177,6 +177,10 @@ private_lib = static_library(
+ 
+ symbols_file = 'libseat/libseat.syms'
+ symbols_flag = '-Wl,--version-script,@0@/@1@'.format(meson.current_source_dir(), symbols_file)
++if host_machine.system() == 'sunos'
++	# illumos ld takes mapfiles, not GNU version scripts.
++	symbols_flag = []
++endif
+ lib = library(
+ 	'seat', # This results in the library being called 'libseat'
+ 	[ 'libseat/libseat.c', 'libseat/backend/noop.c' ],
+diff --git a/seatd/client.c b/seatd/client.c
+index bce20a1..dadb54f 100644
+--- a/seatd/client.c
++++ b/seatd/client.c
+@@ -18,6 +18,10 @@
+ #include <sys/un.h>
+ #endif
+ 
++#if defined(__sun)
++#include <ucred.h>
++#endif
++
+ #include "client.h"
+ #include "linked_list.h"
+ #include "log.h"
+@@ -69,6 +73,16 @@ static int get_peer(int fd, pid_t *pid, uid_t *uid, gid_t *gid) {
+ 	*uid = cred.cr_uid;
+ 	*gid = cred.cr_ngroups > 0 ? cred.cr_groups[0] : (gid_t)-1;
+ 	return 0;
++#elif defined(__sun)
++	ucred_t *uc = NULL;
++	if (getpeerucred(fd, &uc) == -1) {
++		return -1;
++	}
++	*pid = ucred_getpid(uc);
++	*uid = ucred_geteuid(uc);
++	*gid = ucred_getegid(uc);
++	ucred_free(uc);
++	return 0;
+ #else
+ #error Unsupported platform
+ #endif

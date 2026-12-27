@@ -151,10 +151,10 @@ libudev-devd, libinput and seatd), so the path is known:
 | Rust toolchain | OI has rustc 1.101 | none; `x86_64-unknown-illumos` is a tier-2 target |
 | libwayland, protocols, Xwayland | done (this plan) | none |
 | GBM / EGL / GLES | OI mesa 21.3.9 has them (old) | update Mesa for llvmpipe EGL on GBM (Phase 5, first step) |
-| libinput | missing | port with an illumos backend (Phase 3, option 1) |
-| libudev | missing | shim like FreeBSD's libudev-devd, over libdevinfo + sysevent |
-| libseat | missing | seatd with an illumos backend (Phase 4) |
-| libei | missing | likely builds as-is (sockets only) |
+| libinput | **builds and runs** (1.33.1, 2026-12-27) | device backend: an evdev-style illumos input driver or provider (Phase 3) |
+| libudev | **libudev-opensun** (OpenSun, C++; drm, input, sound, block, net, dmi providers) | hotplug via sysevent |
+| libseat | **seatd 0.9.3 runs** (illumos VT ioctls, getpeerucred) | raw keyboard mode; device revoke |
+| libei | **builds** (1.6.0) | none |
 | Vulkan loader | probably missing | build the loader; runtime use is optional |
 | Crates (`rustix`, `nix`, `calloop`, `input`, `udev`, `drm`) | rustix/calloop support illumos | patch Linux-only crates (`input`, `udev`) or point them at the shims |
 
