@@ -29,7 +29,7 @@ push() { # copy recipe and patches for $1 into the guest
   local n=$1
   [[ -f userland/$n/recipe ]] || { echo "no userland/$n/recipe"; exit 1; }
   tar -cf - userland/"$n" $( [[ -d patches/$n ]] && echo patches/"$n" ) $( [[ -d apps/$n ]] && echo apps/"$n" ) |
-    $ssh "mkdir -p $gw/$n && cd $gw/$n && rm -rf userland patches apps && tar xf -"
+    $ssh "mkdir -p $gw/$n && cd $gw/$n && rm -rf userland patches apps && tar xmf -"
 }
 
 build() {
