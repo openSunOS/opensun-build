@@ -1,0 +1,16 @@
+# egl-check: OpenSun's EGL/GLES smoke test (apps/egl-check).
+version=0.1.0
+fmri=desktop/opensun/egl-check
+summary="Check that EGL/GLES rendering works (surfaceless, any Mesa driver)"
+url=https://github.com/openSunOS/opensun-build
+license=MIT
+classification="Applications/System Utilities"
+tarball=local
+sha256=SKIP
+build=custom
+build_custom() {
+  (cd "$w/apps/egl-check" && meson setup "$w/build" . --prefix=/usr --buildtype=release) > ../setup.log 2>&1 || { tail ../setup.log; return 1; }
+  ninja -C ../build > ../build.log 2>&1 || { tail ../build.log; return 1; }
+  ../build/egl-check
+  meson install -C ../build --no-rebuild > ../install.log 2>&1
+}

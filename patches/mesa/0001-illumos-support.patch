@@ -1,0 +1,66 @@
+diff --git a/src/util/format/u_format_rgtc.c b/src/util/format/u_format_rgtc.c
+index 49c37b4fb96..91e0583b0a6 100644
+--- a/src/util/format/u_format_rgtc.c
++++ b/src/util/format/u_format_rgtc.c
+@@ -236,7 +236,7 @@ util_format_rgtc1_snorm_pack_rgba_float(uint8_t *restrict dst_row, unsigned dst_
+                tmp[j][i] = float_to_byte_tex(src_row[(y + j)*src_stride/sizeof(*src_row) + (x + i)*4]);
+             }
+          }
+-         util_format_signed_encode_rgtc_ubyte(dst, tmp, 4, 4);
++         util_format_signed_encode_rgtc_ubyte((signed char *)dst, (signed char (*)[4])tmp, 4, 4); /* int8_t is char on illumos */
+          dst += bytes_per_block;
+       }
+       dst_row += dst_stride / sizeof(*dst_row);
+@@ -537,8 +537,8 @@ util_format_rxtc2_snorm_pack_rgba_float(uint8_t *restrict dst_row, unsigned dst_
+                tmp_g[j][i] = float_to_byte_tex(src_row[(y + j)*src_stride/sizeof(*src_row) + (x + i)*4 + chan2off]);
+             }
+          }
+-         util_format_signed_encode_rgtc_ubyte(dst, tmp_r, 4, 4);
+-         util_format_signed_encode_rgtc_ubyte(dst + 8, tmp_g, 4, 4);
++         util_format_signed_encode_rgtc_ubyte((signed char *)dst, (signed char (*)[4])tmp_r, 4, 4); /* int8_t is char on illumos */
++         util_format_signed_encode_rgtc_ubyte((signed char *)dst + 8, (signed char (*)[4])tmp_g, 4, 4); /* int8_t is char on illumos */
+          dst += bytes_per_block;
+       }
+       dst_row += dst_stride / sizeof(*dst_row);
+diff --git a/src/util/libsync.h b/src/util/libsync.h
+index b22b75a11bd..b4099933789 100644
+--- a/src/util/libsync.h
++++ b/src/util/libsync.h
+@@ -36,6 +36,9 @@
+ #include <string.h>
+ #include <sys/types.h>
+ #include <sys/ioctl.h>
++#ifdef __sun
++#include <sys/ioccom.h> /* _IOWR */
++#endif
+ #include <unistd.h>
+ #include <stdlib.h>
+ #include <time.h>
+diff --git a/src/util/u_atomic.h b/src/util/u_atomic.h
+index cacd6efaee2..89003444798 100644
+--- a/src/util/u_atomic.h
++++ b/src/util/u_atomic.h
+@@ -21,7 +21,8 @@
+  * locally coded assembly, compiler intrinsic or ultimately a
+  * mutex-based implementation.
+  */
+-#if defined(__sun)
++#if defined(__sun) && !defined(__GNUC__)
++/* illumos with GCC/clang uses the compiler intrinsics below. */
+ #define PIPE_ATOMIC_OS_SOLARIS
+ #elif defined(__GNUC__) || defined(__clang__)
+ #define PIPE_ATOMIC_GCC_INTRINSIC
+diff --git a/src/util/u_thread.c b/src/util/u_thread.c
+index d1cf0858c61..ec002f8a7d1 100644
+--- a/src/util/u_thread.c
++++ b/src/util/u_thread.c
+@@ -176,7 +176,8 @@ util_set_thread_affinity(thrd_t thread,
+ int64_t
+ util_thread_get_time_nano(thrd_t thread)
+ {
+-#if defined(HAVE_PTHREAD) && !defined(__APPLE__) && !defined(__HAIKU__) && !defined(__managarm__)
++#if defined(HAVE_PTHREAD) && !defined(__APPLE__) && !defined(__HAIKU__) && !defined(__managarm__) && !defined(__sun)
++   /* illumos has no pthread_getcpuclockid. */
+    struct timespec ts;
+    clockid_t cid;
+ 

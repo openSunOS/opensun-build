@@ -1,0 +1,15 @@
+# Mesa: OpenGL/GLES/EGL/GBM. Software rendering first (llvmpipe), for COSMIC
+# and other EGL/GBM users. OI's Mesa 21.3.9 stays for Xorg/MATE; this one
+# lives in /usr/lib/opensun. Hardware drivers follow illumos drm (phase 5).
+version=26.3.3
+fmri=library/opensun/mesa
+prefix=/usr/lib/opensun
+summary="Mesa 3D graphics: OpenGL, GLES, EGL, GBM (llvmpipe software renderer)"
+url=https://mesa3d.org/
+license=MIT
+classification=System/Libraries
+git=https://gitlab.freedesktop.org/mesa/mesa.git
+tag=mesa-26.3.3
+build=meson
+meson_opts="-Dgallium-drivers=llvmpipe,softpipe -Dvulkan-drivers= -Dplatforms=x11,wayland -Degl=enabled -Dgbm=enabled -Dglx=dri -Dgles1=disabled -Dgles2=enabled -Dllvm=enabled -Dshared-llvm=enabled -Dglvnd=disabled -Dlibunwind=disabled -Dvalgrind=disabled -Dzstd=enabled -Dbuild-tests=false -Dc_args=['-D__EXTENSIONS__','-D_POSIX_PTHREAD_SEMANTICS'] -Dcpp_args=['-D__EXTENSIONS__','-D_POSIX_PTHREAD_SEMANTICS'] -Dc_link_args=['-Wl,-R/usr/clang/21/lib','-Wl,-R/usr/lib/opensun/lib/amd64'] -Dcpp_link_args=['-Wl,-R/usr/clang/21/lib','-Wl,-R/usr/lib/opensun/lib/amd64']"
+check=0
