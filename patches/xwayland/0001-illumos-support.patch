@@ -1,0 +1,51 @@
+diff --git a/hw/xwayland/xwayland-shm.c b/hw/xwayland/xwayland-shm.c
+index faca522..e55529a 100644
+--- a/hw/xwayland/xwayland-shm.c
++++ b/hw/xwayland/xwayland-shm.c
+@@ -179,6 +179,14 @@ os_create_anonymous_file(off_t size)
+     } while (ret == EINTR);
+     OsReleaseSignals();
+ 
++    /* ZFS (illumos, FreeBSD) cannot preallocate: posix_fallocate fails with
++     * EINVAL or EOPNOTSUPP. A sparse file sized with ftruncate works. */
++    if (ret == EINVAL || ret == EOPNOTSUPP) {
++        do {
++            ret = ftruncate(fd, size) < 0 ? errno : 0;
++        } while (ret == EINTR);
++    }
++
+     if (ret != 0) {
+         close(fd);
+         errno = ret;
+diff --git a/meson.build b/meson.build
+index 9532e83..2c0bf5d 100644
+--- a/meson.build
++++ b/meson.build
+@@ -499,6 +499,11 @@ endif
+ 
+ 
+ socket_dep = []
++if host_machine.system() == 'sunos'
++    # illumos: sockets live in libsocket/libnsl; X/Open variants (__xnet_*) in libxnet.
++    socket_dep = [cc.find_library('socket'), cc.find_library('nsl'), cc.find_library('xnet')]
++    common_dep += socket_dep
++endif
+ if host_machine.system() == 'windows'
+     socket_dep = meson.get_compiler('c').find_library('ws2_32')
+     common_dep += socket_dep
+diff --git a/os/meson.build b/os/meson.build
+index 95b3004..6456ba5 100644
+--- a/os/meson.build
++++ b/os/meson.build
+@@ -56,6 +56,11 @@ endif
+ 
+ os_dep = []
+ os_c_args = []
++if host_machine.system() == 'sunos'
++    # illumos exposes msg_control and CMSG_* (Xtrans fd passing) only in
++    # X/Open mode; __EXTENSIONS__ keeps everything else visible.
++    os_c_args += ['-D_XOPEN_SOURCE=600', '-D__EXTENSIONS__']
++endif
+ 
+ if get_option('xres')
+     # Only the XRes extension cares about the client ID.

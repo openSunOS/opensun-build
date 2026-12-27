@@ -1,0 +1,15 @@
+# Xwayland: the X server that runs X11 apps under a Wayland compositor.
+# Rootless, software rendering for now: no glamor or GLX until mesa GBM/EGL (phase 5).
+version=26.1.0
+fmri=x11/server/xwayland
+summary="Xwayland X server for running X11 applications on Wayland"
+url=https://gitlab.freedesktop.org/xorg/xserver
+license=MIT
+classification=System/X11
+git=https://gitlab.freedesktop.org/xorg/xserver.git
+tag=xwayland-26.1.0
+build=meson
+meson_opts="-Dglamor=false -Dxdmcp=false -Dlibdecor=false -Dlibunwind=false -Ddocs=false -Ddtrace=false -Dxwayland_ei=false -Dxvfb=false -Dglx=false"
+check=0
+# OI keeps libXfont2 and friends in /usr/lib/xorg/amd64 without a RUNPATH hint.
+LDFLAGS="$LDFLAGS -Wl,-R/usr/lib/xorg/amd64"

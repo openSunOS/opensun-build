@@ -1,0 +1,15 @@
+# sun-hello: OpenSun's minimal native Wayland test client (apps/sun-hello).
+version=0.1.0
+fmri=desktop/opensun/sun-hello
+summary="Minimal native Wayland client that draws the OpenSun sun"
+url=https://github.com/openSunOS/opensun-build
+license=CDDL-1.0
+classification="Applications/Graphics and Imaging"
+tarball=local
+sha256=SKIP
+build=custom
+build_custom() {
+  (cd "$w/apps/sun-hello" && meson setup "$w/build" . --prefix=/usr --buildtype=release) > ../setup.log 2>&1 || { tail ../setup.log; return 1; }
+  ninja -C ../build > ../build.log 2>&1 || { tail ../build.log; return 1; }
+  meson install -C ../build --no-rebuild > ../install.log 2>&1
+}

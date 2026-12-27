@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# OpenSun userland: software built from upstream source (plus patches/<name>/)
+# into IPS packages under the opensun publisher.
+#
+#   scripts/userland build NAME...   fetch, patch, build, test, stage and write the manifest (in the VM)
+#   scripts/userland publish NAME... publish built components into /export/opensun/repo
+#   scripts/userland install NAME... install published components into the build VM (for later builds)
+#   scripts/userland list            components and whether they are built
+#
+# A component is userland/NAME/recipe, a Shell fragment that sets:
+#   version fmri summary url license classification   (package metadata)
+#   git tag              or   tarball sha256           (source)
+#   build=meson|custom   meson_opts   check=0|1         (build)
+#   actions              extra manifest lines (dependencies, excludes)
+# and, for build=custom, defines build_custom() (runs in the source dir,
+# installs into $DESTDIR).
+# scripts/repo build republishes every built component after recreating the repo.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ssh=scripts/vmssh
+gw=/var/tmp/opensun-userland
+repo=/export/opensun/repo
+pkgvers="${OPENSUN_PKGVERS:-2026.1.0.0}"
+jobs="${OPENSUN_JOBS:-6}"
+log=vm/userland.log
+say() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$log"; }
+
+push() { # copy recipe and patches for $1 into the guest
+  local n=$1
+  [[ -f userland/$n/recipe ]] || { echo "no userland/$n/recipe"; exit 1; }
+  tar -cf - userland/"$n" $( [[ -d patches/$n ]] && echo patches/"$n" ) $( [[ -d apps/$n ]] && echo apps/"$n" ) |
+    $ssh "mkdir -p $gw/$n && cd $gw/$n && rm -rf userland patches apps && tar xf -"
+}
+
+build() {
+  local n=$1
+  push "$n"
+  say "building $n"
+  $ssh "/usr/bin/bash -s" <<EOF 2>&1 | tee -a "$log"
+set -euo pipefail
+export PATH=/usr/gnu/bin:/usr/bin:/usr/sbin
+# /usr/lib/opensun: OpenSun's newer copies of libraries OI also ships (e.g. libdrm),
+# kept apart so OI's X11 stack keeps its own.
+export PKG_CONFIG_PATH=/usr/lib/opensun/lib/amd64/pkgconfig:/usr/lib/opensun/share/pkgconfig:/usr/lib/amd64/pkgconfig:/usr/share/pkgconfig
+export LDFLAGS="-Wl,-R/usr/lib/opensun/lib/amd64"
+n=$n; w=$gw/\$n; pkgvers=$pkgvers; jobs=$jobs
+build=meson; prefix=/usr; meson_opts=; check=0; actions=; git=; tag=; tarball=; sha256=
+. \$w/userland/\$n/recipe
+cd \$w
+# --- source ---
+if [ -n "\$git" ]; then
+  [ -d src/.git ] || git clone -q "\$git" src
+  git -C src fetch -q --tags origin
+  git -C src checkout -q -f "\$tag"; git -C src clean -qfdx
+elif [ "\$sha256" = SKIP ]; then
+  rm -rf src && mkdir src   # build_custom fetches its own files
+else
+  f=\$(basename "\$tarball")
+  [ -f "\$f" ] || curl -sSfL -o "\$f" "\$tarball"
+  echo "\$sha256  \$f" | sha256sum -c --quiet
+  rm -rf src && mkdir src && tar -C src --strip-components=1 -xf "\$f"
+fi
+for p in \$(ls \$w/patches/\$n/*.patch 2>/dev/null | sort); do
+  echo "patch: \$(basename \$p)"; patch -d src -p1 --quiet < "\$p"
+done
+# --- build and stage ---
+rm -rf proto build; export DESTDIR=\$w/proto
+cd src
+case "\$build" in
+  meson)
+    meson setup ../build --prefix=\$prefix --libdir=lib/amd64 --buildtype=release \$meson_opts > ../setup.log 2>&1 ||
+      { tail -30 ../setup.log; exit 1; }
+    ninja -C ../build -j\$jobs > ../build.log 2>&1 || { grep -E "error|FAILED" ../build.log | head -30; exit 1; }
+    if [ "\$check" = 1 ]; then
+      mkdir -p -m 0700 \$w/xdg
+      XDG_RUNTIME_DIR=\$w/xdg meson test -C ../build --num-processes 4 --timeout-multiplier 3 > ../test.log 2>&1 ||
+        { grep -E "^ *[0-9]+/[0-9]+ " ../test.log | grep -v " OK " | head; exit 1; }
+      grep -E "^(Ok|Fail|Skipped|Timeout):" ../test.log | tr '\n' ' '; echo
+    fi
+    meson install -C ../build --no-rebuild > ../install.log 2>&1 ;;
+  custom) build_custom ;;
+esac
+cd \$w
+# --- manifest ---
+cat > transforms <<'T'
+<transform file path=.*\.(a|la)\$ -> drop>
+<transform dir path=(usr|usr/bin|usr/sbin|usr/lib|usr/lib/amd64|usr/lib/amd64/pkgconfig|usr/include|usr/share|usr/share/pkgconfig|usr/share/aclocal|usr/share/man|usr/share/man/man[0-9]|usr/share/doc|usr/share/locale|usr/libexec|usr/lib/opensun/lib|usr/lib/opensun/lib/amd64|usr/lib/opensun/lib/amd64/pkgconfig|usr/lib/opensun/include|usr/lib/opensun/share|usr/lib/opensun/share/pkgconfig|usr/lib/opensun|etc)\$ -> drop>
+<transform file link hardlink -> delete preserve .*>
+<transform file dir -> set owner root>
+<transform file dir -> set group bin>
+<transform dir -> set mode 0755>
+T
+cat > head.p5m <<H
+set name=pkg.fmri value=pkg://opensun/\$fmri@\$version,5.11-\$pkgvers
+set name=pkg.summary value="\$summary"
+set name=info.upstream-url value="\$url"
+set name=info.source-url value="\${git:-\$tarball}"
+set name=info.classification value="org.opensolaris.category.2008:\$classification"
+set name=org.opensolaris.consolidation value=userland
+set name=variant.arch value=i386
+license \$n.license license="\$license"
+H
+cp \$(ls src/COPYING src/LICENSE src/LICENSE.md src/COPYING.md 2>/dev/null | head -1) proto/\$n.license 2>/dev/null ||
+  echo "\$license" > proto/\$n.license
+printf '%s\n' "\$actions" >> head.p5m
+pkgsend generate proto | pkgmogrify - transforms | grep -v "path=\$n.license" > files.p5m
+cat head.p5m files.p5m > gen.p5m
+pkgdepend generate -md proto gen.p5m > dep.p5m
+pkgdepend resolve -m dep.p5m
+mv dep.p5m.res pkg.p5m
+echo "\$n \$version: \$(grep -c '^file' pkg.p5m) files, deps: \$(grep -o 'fmri=[^ ]*' pkg.p5m | grep -v '^fmri=pkg:/wayland/freeway' | sed 's/fmri=//; s/@.*//' | sort -u | tr '\n' ' ')"
+EOF
+  $ssh "cat $gw/$n/pkg.p5m" > userland/"$n"/pkg.p5m.generated
+}
+
+publish() {
+  local n
+  for n in "$@"; do
+    $ssh "cd $gw/$n && test -f pkg.p5m && pkgsend -s $repo publish -d proto --fmri-in-manifest pkg.p5m" | tee -a "$log"
+  done
+  $ssh "pkgrepo -s $repo refresh >/dev/null && pkgrepo -s $repo list -H '*wayland*' '*wlroots*' 2>/dev/null | head -20"
+  # Restart the depot so it serves the new catalog.
+  $ssh 'pkill -9 -f "[p]kg.depotd.*10000"; sleep 1' || true
+  scripts/repo serve >/dev/null
+}
+
+install_pkgs() {
+  local n fm=()
+  for n in "$@"; do fm+=("pkg:/$(bash -c ". userland/$n/recipe; echo \$fmri")"); done
+  $ssh "pkg publisher opensun >/dev/null 2>&1 || pkg set-publisher --search-after openindiana.org -g http://127.0.0.1:10000 opensun
+        pkg refresh opensun && pkg install --accept ${fm[*]}; rc=\$?; [ \$rc = 0 ] || [ \$rc = 4 ]" 2>&1 | tail -6
+}
+
+list() {
+  local r n built
+  for r in userland/*/recipe; do
+    n=$(basename "$(dirname "$r")")
+    built=$($ssh "test -f $gw/$n/pkg.p5m && echo built || echo -") || built=?
+    printf '%-24s %s\n' "$n" "$built"
+  done
+}
+
+cmd="${1:-list}"; shift || true
+case "$cmd" in
+  build) for n in "$@"; do build "$n"; done ;;
+  publish) publish "$@" ;;
+  install) install_pkgs "$@" ;;
+  list) list ;;
+  *) sed -n '2,10p' "$0"; exit 2 ;;
+esac

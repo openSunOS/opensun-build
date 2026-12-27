@@ -1,0 +1,15 @@
+# Newer libdrm than OpenIndiana's 2.4.109 (wlroots 0.20 needs >= 2.4.129).
+# OI's 2.4.109 (with all GPU driver libs, used by Xorg/mesa) stays; this
+# core-only copy lives in /usr/lib/opensun for Wayland software.
+version=2.4.134
+fmri=library/opensun/libdrm
+prefix=/usr/lib/opensun
+summary="Direct Rendering Manager userspace library (libdrm)"
+url=https://gitlab.freedesktop.org/mesa/drm
+license=MIT
+classification=System/X11
+git=https://gitlab.freedesktop.org/mesa/drm.git
+tag=libdrm-2.4.134
+build=meson
+meson_opts="-Dintel=disabled -Dradeon=disabled -Damdgpu=disabled -Dnouveau=disabled -Dvmwgfx=disabled -Domap=disabled -Dexynos=disabled -Dfreedreno=disabled -Dtegra=disabled -Dvc4=disabled -Detnaviv=disabled -Dtests=false -Dman-pages=disabled -Dvalgrind=disabled -Dcairo-tests=disabled -Dudev=false -Dinstall-test-programs=false"
+check=0

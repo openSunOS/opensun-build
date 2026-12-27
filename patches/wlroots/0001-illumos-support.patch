@@ -1,0 +1,30 @@
+diff --git a/meson.build b/meson.build
+index 978c8d51..1639b733 100644
+--- a/meson.build
++++ b/meson.build
+@@ -20,6 +20,14 @@ versioned_name = '@0@-@1@.@2@'.format(meson.project_name(), version_major, versi
+ little_endian = target_machine.endian() == 'little'
+ big_endian = target_machine.endian() == 'big'
+ 
++if host_machine.system() == 'sunos'
++	# illumos hides BSD/GNU APIs (getline, strdup, siginfo...) under strict POSIX.
++	add_project_arguments('-D__EXTENSIONS__', language: 'c')
++	add_project_link_arguments('-lsocket', language: 'c')
++	# linux/input-event-codes.h (OpenSun package library/opensun/evdev-headers)
++	add_project_arguments('-I' + dependency('evdev-headers').get_variable('includedir'), language: 'c')
++endif
++
+ add_project_arguments([
+ 	'-D_POSIX_C_SOURCE=200809L',
+ 	'-DWLR_USE_UNSTABLE',
+@@ -148,6 +156,10 @@ wlr_inc = include_directories('include')
+ 
+ symbols_file = 'wlroots.syms'
+ symbols_flag = '-Wl,--version-script,@0@/@1@'.format(meson.current_source_dir(), symbols_file)
++if host_machine.system() == 'sunos'
++	# illumos ld takes mapfiles, not GNU version scripts; export everything.
++	symbols_flag = []
++endif
+ lib_wlr = library(
+ 	versioned_name, wlr_files,
+ 	dependencies: wlr_deps,

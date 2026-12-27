@@ -41,6 +41,12 @@ live=\$(pkg list -afH \$(sed 's,^,pkg://openindiana.org/,;s,\$,@latest,' /var/tm
        awk '\$3 !~ /[or]/ {print \$1}' | sort -u || true)
 echo "tombstones: \$(wc -l < /var/tmp/opensun-tombstones); shadowing live OI packages: \$(echo \$live)"
 test -z "\$live" || pkgrepo -s $repo remove \$(printf "pkg:/%s " \$live)
+# OpenSun userland packages (scripts/userland build): publish them before the
+# incorporation below, so OI pins on the same names are dropped too.
+for m in /var/tmp/opensun-userland/*/pkg.p5m; do
+  [ -f "\$m" ] || continue
+  pkgsend -s $repo publish -d "\$(dirname "\$m")/proto" --fmri-in-manifest "\$m"
+done
 # OpenIndiana's entire requires userland-incorporation, which version-locks
 # release/name, sendmail and ssh-common to OI's builds, so OpenSun's own
 # packages of those names cannot be installed. Republish OI's incorporation

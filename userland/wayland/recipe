@@ -1,0 +1,15 @@
+# Upstream libwayland (not Freeway) with OpenSun's illumos fixes:
+# patches/wayland/0001-illumos-support.patch (all 26 upstream tests pass).
+version=1.26.0
+fmri=library/wayland
+summary="Wayland protocol libraries and wayland-scanner (upstream libwayland)"
+url=https://wayland.freedesktop.org/
+license=MIT
+classification=System/Libraries
+git=https://gitlab.freedesktop.org/wayland/wayland.git
+tag=1.26.0
+build=meson
+meson_opts="-Ddocumentation=false -Dtests=true"
+check=1
+# OpenIndiana's wayland/freeway installs the same files.
+actions="depend type=exclude fmri=pkg:/wayland/freeway"

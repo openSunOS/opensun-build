@@ -1,0 +1,62 @@
+# Linux evdev UAPI headers (linux/input.h, linux/input-event-codes.h), as
+# FreeBSD's evdev-proto ships them: wlroots, libinput, Xwayland, toolkits
+# and games use these key/button codes. Headers only; illumos has no evdev
+# driver yet (see docs/wayland-plan.md, phase 3).
+version=6.18
+fmri=library/opensun/evdev-headers
+summary="Linux evdev input event code headers (for Wayland software)"
+url=https://www.kernel.org/
+license="GPL-2.0 WITH Linux-syscall-note"
+classification=Development/System
+tarball=https://raw.githubusercontent.com/torvalds/linux/v6.18/include/uapi/linux/input-event-codes.h
+sha256=SKIP
+build=custom
+build_custom() {
+  d=$DESTDIR/usr/lib/opensun/include/linux
+  mkdir -p "$d"
+  base=https://raw.githubusercontent.com/torvalds/linux/v$version/include/uapi/linux
+  curl -sSfL -o "$d/input-event-codes.h" "$base/input-event-codes.h"
+  # linux/input.h needs Linux-only types; ship a portable version of the
+  # structs as FreeBSD's evdev-proto does.
+  curl -sSfL -o "$d/input.h.linux" "$base/input.h"
+  cat > "$d/opensun-compat.h" <<'H'
+/* Linux kernel types and ioctl encoding for evdev headers on illumos. */
+#ifndef _OPENSUN_EVDEV_COMPAT_H
+#define _OPENSUN_EVDEV_COMPAT_H
+#include <stdint.h>
+#include <sys/types.h>
+#include <sys/time.h>
+#include <sys/ioccom.h>
+typedef uint8_t __u8;
+typedef uint16_t __u16;
+typedef int16_t __s16;
+typedef uint32_t __u32;
+typedef int32_t __s32;
+typedef uint64_t __u64;
+typedef int64_t __s64;
+typedef unsigned long __kernel_ulong_t;
+#ifndef __user
+#define __user
+#endif
+#ifndef _IOC_READ
+#define _IOC_NONE 0U
+#define _IOC_WRITE IOC_IN
+#define _IOC_READ IOC_OUT
+#define _IOC(dir, type, nr, size) \
+  ((dir) | (((size) & IOCPARM_MASK) << 16) | ((type) << 8) | (nr))
+#endif
+#endif
+H
+  sed -e 's|#include <linux/types.h>|#include "opensun-compat.h"|' \
+      -e 's|#include <sys/ioctl.h>||' "$d/input.h.linux" > "$d/input.h"
+  rm "$d/input.h.linux"
+  mkdir -p $DESTDIR/usr/lib/opensun/share/pkgconfig
+  cat > $DESTDIR/usr/lib/opensun/share/pkgconfig/evdev-headers.pc <<PC
+prefix=/usr/lib/opensun
+includedir=\${prefix}/include
+Name: evdev-headers
+Description: Linux evdev input event codes
+Version: $version
+Cflags: -I\${includedir}
+PC
+}

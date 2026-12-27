@@ -1,0 +1,726 @@
+illumos support for libdrm, forward-ported from illumos gfx-drm
+(usr/src/common/libdrm/patches/*.patch and usr/src/lib/libdrm/common/sun_devinfo.c,
+Copyright (c) 2006, 2015, Oracle; MIT-style license as in those files)
+to libdrm 2.4.134 by OpenSun.
+
+diff --git a/include/drm/drm.h b/include/drm/drm.h
+index 1666e91b..62a78127 100644
+--- a/include/drm/drm.h
++++ b/include/drm/drm.h
+@@ -55,14 +55,40 @@ typedef uint32_t __u32;
+ typedef int64_t  __s64;
+ typedef uint64_t __u64;
+ typedef size_t   __kernel_size_t;
++#if defined(__SOLARIS__) || defined(__sun)
++#include <sys/types32.h>
++typedef unsigned long long drm_handle_t;
++#else	/* __SOLARIS__ or __sun */
+ typedef unsigned long drm_handle_t;
++#endif	/* __SOLARIS__ or __sun */
+ 
+-#endif
++#endif /* One of the BSDs */
+ 
+ #if defined(__cplusplus)
+ extern "C" {
+ #endif
+ 
++/* Solaris-specific. */
++#if defined(__SOLARIS__) || defined(__sun)
++
++#define        _IOC_NRBITS     8
++#define        _IOC_TYPEBITS   8
++#define        _IOC_SIZEBITS   14
++#define        _IOC_DIRBITS    2
++
++#define        _IOC_NRSHIFT    0
++#define        _IOC_TYPESHIFT  (_IOC_NRSHIFT + _IOC_NRBITS)
++#define        _IOC_SIZESHIFT  (_IOC_TYPESHIFT + _IOC_TYPEBITS)
++#define        _IOC_DIRSHIFT   (_IOC_SIZESHIFT + _IOC_SIZEBITS)
++
++#define        _IOC(dir, type, nr, size) \
++       (((dir) /* already shifted */) | \
++       ((type) << _IOC_TYPESHIFT) | \
++       ((nr)   << _IOC_NRSHIFT) | \
++       ((size) << _IOC_SIZESHIFT))
++
++#endif /* __Solaris__ or __sun */
++
+ #define DRM_NAME	"drm"	  /**< Name in kernel, /dev, and /proc */
+ #define DRM_MIN_ORDER	5	  /**< At least 2^5 bytes = 32 bytes */
+ #define DRM_MAX_ORDER	22	  /**< Up to 2^22 bytes = 4MB */
+@@ -185,7 +211,8 @@ enum drm_map_type {
+ 	_DRM_SHM = 2,		  /**< shared, cached */
+ 	_DRM_AGP = 3,		  /**< AGP/GART */
+ 	_DRM_SCATTER_GATHER = 4,  /**< Scatter/gather memory for PCI DMA */
+-	_DRM_CONSISTENT = 5	  /**< Consistent memory for PCI DMA */
++	_DRM_CONSISTENT = 5,	  /**< Consistent memory for PCI DMA */
++	_DRM_GEM = 6		  /**< GEM object (XXX: Not libdrm?) */
+ };
+ 
+ /*
+@@ -214,12 +241,13 @@ struct drm_ctx_priv_map {
+  * \sa drmAddMap().
+  */
+ struct drm_map {
+-	unsigned long offset;	 /**< Requested physical address (0 for SAREA)*/
++	unsigned long long offset;	 /**< Requested physical address (0 for SAREA)*/
++	unsigned long long handle;	 
++				 /**< User-space: "Handle" to pass to mmap() */
++				 /**< Kernel-space: kernel-virtual address */
+ 	unsigned long size;	 /**< Requested physical size (bytes) */
+ 	enum drm_map_type type;	 /**< Type of memory to map */
+ 	enum drm_map_flags flags;	 /**< Flags */
+-	void *handle;		 /**< User-space: "Handle" to pass to mmap() */
+-				 /**< Kernel-space: kernel-virtual address */
+ 	int mtrr;		 /**< MTRR slot used */
+ 	/*   Private data */
+ };
+@@ -326,18 +354,22 @@ enum drm_dma_flags {
+  *
+  * \sa drmAddBufs().
+  */
++
++typedef enum {
++       _DRM_PAGE_ALIGN = 0x01, /**< Align on page boundaries for DMA */
++       _DRM_AGP_BUFFER = 0x02, /**< Buffer is in AGP space */
++       _DRM_SG_BUFFER  = 0x04, /**< Scatter/gather memory buffer */
++       _DRM_FB_BUFFER  = 0x08, /**< Buffer is in frame buffer */
++       _DRM_PCI_BUFFER_RO = 0x10 /**< Map PCI DMA buffer read-only */
++} drm_buf_flag;
++
++
+ struct drm_buf_desc {
+ 	int count;		 /**< Number of buffers of this size */
+ 	int size;		 /**< Size in bytes */
+ 	int low_mark;		 /**< Low water mark */
+ 	int high_mark;		 /**< High water mark */
+-	enum {
+-		_DRM_PAGE_ALIGN = 0x01,	/**< Align on page boundaries for DMA */
+-		_DRM_AGP_BUFFER = 0x02,	/**< Buffer is in AGP space */
+-		_DRM_SG_BUFFER = 0x04,	/**< Scatter/gather memory buffer */
+-		_DRM_FB_BUFFER = 0x08,	/**< Buffer is in frame buffer */
+-		_DRM_PCI_BUFFER_RO = 0x10 /**< Map PCI DMA buffer read-only */
+-	} flags;
++	drm_buf_flag flags;
+ 	unsigned long agp_start; /**<
+ 				  * Start address of where the AGP buffers are
+ 				  * in the AGP aperture
+@@ -383,6 +415,7 @@ struct drm_buf_map {
+ 	void *virtual;		/**< Mmap'd area in user-virtual */
+ #endif
+ 	struct drm_buf_pub *list;	/**< Buffer information */
++	int fd;
+ };
+ 
+ /*
+diff --git a/meson.build b/meson.build
+index 1796b213..bae5469a 100644
+--- a/meson.build
++++ b/meson.build
+@@ -264,6 +264,12 @@ libdrm_files = [files(
+   config_file, format_mod_static_table
+ ]
+ 
++if host_machine.system() == 'sunos'
++  # illumos: DRM device discovery through libdevinfo (from illumos gfx-drm).
++  libdrm_files += files('sun_devinfo.c')
++  dep_rt = [dep_rt, cc.find_library('devinfo')]
++endif
++
+ # Build an unversioned so on android
+ if android
+   libdrm_kw = {}
+diff --git a/sun_devinfo.c b/sun_devinfo.c
+new file mode 100644
+index 00000000..67ae462a
+--- /dev/null
++++ b/sun_devinfo.c
+@@ -0,0 +1,354 @@
++/*
++ * CDDL HEADER START
++ *
++ * The contents of this file are subject to the terms of the
++ * Common Development and Distribution License (the "License").
++ * You may not use this file except in compliance with the License.
++ *
++ * You can obtain a copy of the license at usr/src/OPENSOLARIS.LICENSE
++ * or http://www.opensolaris.org/os/licensing.
++ * See the License for the specific language governing permissions
++ * and limitations under the License.
++ *
++ * When distributing Covered Code, include this CDDL HEADER in each
++ * file and include the License file at usr/src/OPENSOLARIS.LICENSE.
++ * If applicable, add the following below this CDDL HEADER, with the
++ * fields enclosed by brackets "[]" replaced with your own identifying
++ * information: Portions Copyright [yyyy] [name of copyright owner]
++ *
++ * CDDL HEADER END
++ */
++/*
++ * Copyright 2009 Sun Microsystems, Inc.  All rights reserved.
++ * Use is subject to license terms.
++ */
++/*
++ * Copyright 2017 Gordon W. Ross
++ */
++
++/*
++ * Helper functions for sun_xf86drm.c to find DRM device nodes
++ * given a pair of device major/minor numbers.
++ *
++ * Some of this code was cribbed from the "prtconf" command.
++ */
++
++/*
++ * Device major numbers on illumos and Solaris are dynamic.
++ *
++ * Device node naming is also different.  See:
++ *	uts/common/io/drm/drm_stub.c drm_get_minor()
++ *	uts/common/io/drm/drm_sysfs.c drm_sysfs_device_add()
++ *
++ * Device "types" (encoded in some of the minor bits)
++ * Typical device setup with intel graphics:
++ *
++ * DRM_MINOR_LEGACY	/devices/pci@0,0/display@2:drm0
++ * DRM_MINOR_CONTROL	/devices/pci@0,0/display@2:controlD0
++ * DRM_MINOR_RENDER	/devices/pci@0,0/display@2:renderD0
++ * DRM_MINOR_VGATEXT	/devices/pci@0,0/display@2:gfx0
++ * DRM_MINOR_AGPMASTER	/devices/pci@0,0/display@2:agpmaster0
++ *
++ * The "devlinks" system also makes links under /dev
++ * which normally look something like this:
++ *
++ *	/dev/fbs/gfx0	-> .../display@2:gfx0
++ *	/dev/fb		-> .../display@2:gfx0
++ *	/dev/fb0	-> fbs/text-0
++ *	/dev/fb1 	-> fbs/gfx0
++ *	/dev/agp/agpmaster0 -> .../display@2:agpmaster0
++ *	/dev/dri/card1	-> .../display@2:controlD0
++ *
++ * (i916 driver)	/devices/pci@0,0/pci1179,1@0:agptarget
++ *	/dev/agp/agptarget0 -> /devices/pci@0,0/pci1179,1@0:agptarget
++ *
++ * (agpgart driver)	/devices/agpgart:agpgart
++ *	/dev/agpgart -> /devices/agpgart:agpgart
++ */
++
++#include <string.h>
++#include <fcntl.h>
++#include <fnmatch.h>
++#include <libdevinfo.h>
++#include <sys/stat.h>
++#include <sys/ioctl.h>
++#include <sys/mkdev.h>
++
++#include "xf86drm.h"
++
++struct search_args {
++	char *s_path;
++	int s_minor;
++};
++
++static int _sun_drm_major; /* cache */
++
++/*
++ * Search callback function called for each minor node under
++ * some device that was found to be of possible interest.
++ * Return non-zero if match found.
++ */
++static int
++find_minor(di_node_t node, di_minor_t minor, struct search_args *sargs)
++{
++	char	*path;
++	dev_t	devt;
++	int	ret;
++
++	devt = di_minor_devt(minor);
++
++	/* Does the caller want a specific minor number? */
++	if (sargs->s_minor >= 0 &&
++	    sargs->s_minor != minor(devt))
++		return (0);
++
++	/*
++	 * get device minor node path
++	 * Note: allocates path
++	 */
++	if ((path = di_devfs_minor_path(minor)) == NULL)
++		return (0);
++	ret = asprintf(&sargs->s_path, "/devices%s", path);
++	di_devfs_path_free(path);
++
++	if (ret < 0) {
++		free(sargs->s_path);
++		return (0);
++	}
++
++	return (1);
++}
++
++/*
++ * Call back function for di_walk_node, called for every device node.
++ */
++static int
++find_dev(di_node_t node, void *vargs)
++{
++	struct search_args *sargs = vargs;
++	const char *node_name;
++	di_minor_t minor_node;
++
++	node_name = di_node_name(node);
++
++	if (strcmp(node_name, "pseudo") == 0)
++		return (DI_WALK_PRUNECHILD);
++
++	/*
++	 * Had: udev_enumerate_add_match_subsystem(e, "drm");
++	 * so skip anything outside "drm".
++	 * For illumos or Solaris, I think we want to skip
++	 * anything that's not named "display".
++	 */
++	if (strcmp(node_name, "display") != 0)
++		return (DI_WALK_CONTINUE);
++
++	/*
++	 * Walk the minor node paths searching...
++	 */
++	minor_node = DI_MINOR_NIL;
++	while ((minor_node = di_minor_next(node, minor_node)) != DI_MINOR_NIL) {
++		if (find_minor(node, minor_node, sargs)) {
++			/* Found it! */
++			return (DI_WALK_TERMINATE);
++		}
++	}
++
++	return (DI_WALK_CONTINUE);
++}
++
++/*
++ * Helper function for xf86drm.c
++ *	drmGetMinorNameForFD()
++ *	drmParseSubsystemType()
++ *	drmParsePciBusInfo()
++ *	drmParsePciDeviceInfo()
++ *
++ * Given a device minor number, find the /devices path.
++ * Returns malloc'ed memory at *pathp, caller frees.
++ */
++int
++_sun_drm_find_device(int min, char **pathp)
++{
++	struct search_args sargs;
++	di_node_t root_node;
++
++	root_node = di_init("/", DINFOCPYALL);
++	if (root_node == DI_NODE_NIL)
++		return (-errno);
++
++	memset(&sargs, 0, sizeof (sargs));
++
++	di_walk_node(root_node, DI_WALK_CLDFIRST, &sargs, find_dev);
++	di_fini(root_node);
++
++	if (sargs.s_path == NULL)
++		return (-ENOENT);
++
++	if (pathp != NULL)
++		*pathp = sargs.s_path;
++	else
++		free(sargs.s_path);
++
++	return (0);
++}
++
++/*
++ * Helper function for DRM_MAJOR in xf86drm.c
++ * Return the major number assigned to the drm driver.
++ */
++int
++_sun_drm_get_major(void)
++{
++	struct stat sbuf;
++	dev_t dev = 0;
++	char *path;
++	int i, ret;
++
++	if (_sun_drm_major != 0)
++		return (_sun_drm_major);
++
++	for (i = 0; i < DRM_MAX_MINOR; i++) {
++		ret = _sun_drm_find_device(i, &path);
++		if (ret != 0)
++			continue;
++		ret = stat(path, &sbuf);
++		free(path);
++		if (ret != 0)
++			continue;
++		if (!S_ISCHR(sbuf.st_mode))
++			continue;
++		dev = major(sbuf.st_rdev);
++		if (dev != 0) {
++			_sun_drm_major = dev;
++			return (dev);
++		}
++	}
++
++	/*
++	 * No devices found?  No way to return errors here,
++	 * so just return an impossible value, and let
++	 * later calls like open fail.
++	 */
++	return (MAXMAJ32);
++}
++
++/*
++ * Helper function for drmParseSubsystemType()
++ * Returns one of: DRM_BUS_PCI, ... or -EINVAL.
++ * Our only driver implementations currently
++ * are on PCI.  Others todo.
++ */
++int
++_sun_drm_get_subsystem(char *path)
++{
++	char *p;
++	int err;
++
++	p = path;
++	if (strncmp(p, "/devices/", 9) == 0)
++		p += 8;
++	if (strncmp(p, "/pci", 4) == 0)
++		err = DRM_BUS_PCI;
++	else
++		err = -EINVAL;
++
++	return (err);
++}
++
++/*
++ * Helper function for drmParsePciBusInfo()
++ *
++ * Get PCI bus info for the give device path.
++ */
++int
++_sun_drm_get_pci_bus_info(char *path, drmPciBusInfo *info)
++{
++	int n, bus, slot, unit;
++
++	/* Skip the /devices prefix, if present. */
++	if (strncmp(path, "/devices/", 9) == 0)
++		path += 8; /* the next slash */
++
++	n = sscanf(path, "/pci@%d,%d/display@%d:",
++	    &bus, &slot, &unit);
++	if (n != 3)
++		return (-EINVAL);
++
++	info->domain = 0;
++	info->bus = bus;
++	info->dev = slot;
++	info->func = unit;
++
++	return (0);
++}
++
++/*
++ * Helper function for drmParsePciDeviceInfo()
++ *
++ * Get PCI data for the give device path.
++ *
++ * Note path given is a full minor under /devices i.e.
++ *	/devices/pci@0,0/display@2:drm
++ * and libdevinfo wants just:
++ *	/pci@0,0/display@2
++ */
++int
++_sun_drm_get_pci_dev_info(char *path, drmPciDeviceInfo *pcii)
++{
++	char pathbuf[MAXPATHLEN];
++	di_node_t node;
++	char *s;
++	int *propval = NULL;
++	int ret = -EINVAL;
++
++	/* Skip the /devices prefix, if present. */
++	if (strncmp(path, "/devices/", 9) == 0)
++		path += 8; /* the next slash */
++	strlcpy(pathbuf, path, sizeof (pathbuf));
++
++	/* Strip :drm0 or whatever */
++	if ((s = strrchr(pathbuf, ':')) != NULL)
++		*s = '\0';
++
++	/*
++	 * Ask libdevinfo about this device
++	 */
++	node = di_init(pathbuf, DINFOCPYALL);
++	if (node == DI_NODE_NIL)
++		return (-EINVAL);
++
++	/*
++	 * Get the various PCI properties.
++	 * Only the first two are required.
++	 */
++	memset(pcii, 0, sizeof (*pcii));
++	if (di_prop_lookup_ints(DDI_DEV_T_ANY, node,
++	    "vendor-id", &propval) > 0)
++		pcii->vendor_id = (uint16_t)*propval;
++	else
++		goto out;
++
++	if (di_prop_lookup_ints(DDI_DEV_T_ANY, node,
++	    "device-id", &propval) > 0)
++		pcii->device_id = (uint16_t)*propval;
++	else
++		goto out;
++
++	if (di_prop_lookup_ints(DDI_DEV_T_ANY, node,
++	    "subsystem-vendor-id", &propval) > 0)
++		pcii->subvendor_id = (uint16_t)*propval;
++
++	if (di_prop_lookup_ints(DDI_DEV_T_ANY, node,
++	    "subsystem-id", &propval) > 0)
++		pcii->subdevice_id = (uint16_t)*propval;
++
++	if (di_prop_lookup_ints(DDI_DEV_T_ANY, node,
++	    "revision-id", &propval) > 0)
++		pcii->revision_id = (uint16_t)*propval;
++
++	ret = 0;
++out:
++	di_fini(node);
++	return (ret);
++}
+diff --git a/xf86drm.c b/xf86drm.c
+index 53d13546..b7cef9c3 100644
+--- a/xf86drm.c
++++ b/xf86drm.c
+@@ -97,6 +97,11 @@
+ #endif
+ #endif /* __OpenBSD__ */
+ 
++#if defined(__sun)
++/* Device majors are dynamic. */
++#define DRM_MAJOR	(_sun_drm_get_major())
++#endif /* __sun */
++
+ #ifndef DRM_MAJOR
+ #define DRM_MAJOR 226 /* Linux */
+ #endif
+@@ -870,17 +875,27 @@ static int drmOpenDevice(dev_t dev, int minor, int type)
+     if (stat(DRM_DIR_NAME, &st)) {
+         if (!isroot)
+             return DRM_ERR_NOT_ROOT;
++#if defined(__sun)
++	/* Let the system do this. */
++	return DRM_ERR_NO_DEVICE;
++#else
+         mkdir(DRM_DIR_NAME, DRM_DEV_DIRMODE);
+         chown_check_return(DRM_DIR_NAME, 0, 0); /* root:root */
+         chmod(DRM_DIR_NAME, DRM_DEV_DIRMODE);
++#endif
+     }
+ 
+     /* Check if the device node exists and create it if necessary. */
+     if (stat(buf, &st)) {
+         if (!isroot)
+             return DRM_ERR_NOT_ROOT;
++#if defined(__sun)
++	/* Let the system do this. */
++	return DRM_ERR_NO_DEVICE;
++#else
+         remove(buf);
+         mknod(buf, S_IFCHR | devmode, dev);
++#endif
+     }
+ 
+     if (drm_server_info && drm_server_info->get_perms) {
+@@ -926,12 +941,17 @@ wait_for_udev:
+     if (st.st_rdev != dev) {
+         if (!isroot)
+             return DRM_ERR_NOT_ROOT;
++#if defined(__sun)
++	/* Let the system do this. */
++	return DRM_ERR_NO_DEVICE;
++#else
+         remove(buf);
+         mknod(buf, S_IFCHR | devmode, dev);
+         if (drm_server_info && drm_server_info->get_perms) {
+             chown_check_return(buf, user, group);
+             chmod(buf, devmode);
+         }
++#endif
+     }
+     fd = open(buf, O_RDWR | O_CLOEXEC);
+     drmMsg("drmOpenDevice: open result is %d, (%s)\n",
+@@ -1064,6 +1084,7 @@ static int drmGetMinorType(int major, int minor)
+     return -1;
+ }
+ 
++#ifndef __sun /* Avoid "static unused" warning */
+ static const char *drmGetMinorName(int type)
+ {
+     switch (type) {
+@@ -1075,6 +1096,7 @@ static const char *drmGetMinorName(int type)
+         return NULL;
+     }
+ }
++#endif /* __sun */
+ 
+ /**
+  * Open the device by bus ID.
+@@ -1638,7 +1660,7 @@ drm_public int drmRmMap(int fd, drm_handle_t handle)
+     drm_map_t map;
+ 
+     memclear(map);
+-    map.handle = (void *)(uintptr_t)handle;
++    map.handle = (drm_handle_t)(uintptr_t)handle;
+ 
+     if(drmIoctl(fd, DRM_IOCTL_RM_MAP, &map))
+         return -errno;
+@@ -3309,6 +3331,15 @@ drm_public char *drmGetDeviceNameFromFd(int fd)
+     fstat(fd, &sbuf);
+     d = sbuf.st_rdev;
+ 
++#if defined(__sun)
++    /*
++     * Get rid of clone-open bits in the minor number.
++     * See: the drm driver drm_sun_open()
++     * Don't have DRM_CLONEID_NBITS here.
++     */
++    d &= ~0x3fe00;
++#endif
++
+     for (i = 0; i < DRM_MAX_MINOR; i++) {
+         snprintf(name, sizeof name, DRM_DEV_NAME, DRM_DIR_NAME, i);
+         if (stat(name, &sbuf) == 0 && sbuf.st_rdev == d)
+@@ -3496,6 +3527,20 @@ static char *drmGetMinorNameForFD(int fd, int type)
+          id + drmGetMinorBase(type));
+ 
+     return strdup(name);
++#elif defined(__sun)	/* illumos: walk the device tree for this minor */
++    struct stat sbuf;
++    char *path = NULL;
++    int maj, min;
++
++    if (fstat(fd, &sbuf))
++        return NULL;
++    maj = major(sbuf.st_rdev);
++    min = minor(sbuf.st_rdev);
++    if (maj != DRM_MAJOR || !S_ISCHR(sbuf.st_mode))
++        return NULL;
++    if (_sun_drm_find_device(min, &path) == 0)
++        return path;
++    return NULL;
+ #else
+     struct stat sbuf;
+     char buf[PATH_MAX + 1];
+@@ -3641,6 +3686,18 @@ static int drmParseSubsystemType(int maj, int min)
+     return subsystem_type;
+ #elif defined(__OpenBSD__) || defined(__DragonFly__) || defined(__FreeBSD__)
+     return DRM_BUS_PCI;
++#elif defined(__sun)	/* illumos */
++    char *path = NULL;
++    int ret;
++
++    if (maj != DRM_MAJOR)
++        return -EINVAL;
++    ret = _sun_drm_find_device(min, &path);
++    if (ret != 0)
++        return ret;
++    ret = _sun_drm_get_subsystem(path);
++    free(path);
++    return ret;
+ #else
+ #warning "Missing implementation of drmParseSubsystemType"
+     return -EINVAL;
+@@ -3773,6 +3830,18 @@ static int drmParsePciBusInfo(int maj, int min, drmPciBusInfoPtr info)
+     return 0;
+ #elif defined(__FreeBSD__)
+     return get_sysctl_pci_bus_info(maj, min, info);
++#elif defined(__sun)	/* illumos */
++    char *path = NULL;
++    int err;
++
++    if (maj != DRM_MAJOR)
++        return -EINVAL;
++    err = _sun_drm_find_device(min, &path);
++    if (err != 0)
++        return err;
++    err = _sun_drm_get_pci_bus_info(path, info);
++    free(path);
++    return err;
+ #else
+ #warning "Missing implementation of drmParsePciBusInfo"
+     return -EINVAL;
+@@ -3985,6 +4054,18 @@ static int drmParsePciDeviceInfo(int maj, int min,
+     device->revision_id = results[0].pc_revid;
+ 
+     return 0;
++#elif defined(__sun)	/* illumos */
++    char *path = NULL;
++    int err;
++
++    if (maj != DRM_MAJOR)
++        return -EINVAL;
++    err = _sun_drm_find_device(min, &path);
++    if (err != 0)
++        return err;
++    err = _sun_drm_get_pci_dev_info(path, device);
++    free(path);
++    return err;
+ #else
+ #warning "Missing implementation of drmParsePciDeviceInfo"
+     return -EINVAL;
+diff --git a/xf86drm.h b/xf86drm.h
+index b45337a4..66f9a814 100644
+--- a/xf86drm.h
++++ b/xf86drm.h
+@@ -507,6 +507,17 @@ do {	register unsigned int __old __asm("o0");		\
+ #endif /* architecture */
+ #endif /* __GNUC__ >= 2 */
+ 
++#if defined(__SUNPRO_C)
++#include <atomic.h>
++#define atomic_cmpset_int(p, c, n) ((c == atomic_cas_uint(p, c, n)) ? 1 : 0)
++#define DRM_CAS(lock,old,new,__ret)          \
++               do {                          \
++                                       unsigned int __result, __old = (old);\
++                                       __result = !atomic_cmpset_int(lock,__old,new);\
++                                       __ret = __result;          \
++                               } while(0)
++#endif
++
+ #ifndef DRM_CAS
+ #define DRM_CAS(lock,old,new,ret) do { ret=1; } while (0) /* FAST LOCK FAILS */
+ #endif
+@@ -984,6 +995,14 @@ drmGetFormatName(uint32_t format);
+        (((modifier) >> 56) & 0xff)
+ #endif
+ 
++#ifdef __sun
++extern int _sun_drm_get_major(void);
++extern int _sun_drm_find_device(int min, char **pathp);
++extern int _sun_drm_get_subsystem(char *path);
++extern int _sun_drm_get_pci_bus_info(char *path, drmPciBusInfo *bus);
++extern int _sun_drm_get_pci_dev_info(char *path, drmPciDeviceInfo *dev);
++#endif /* __sun */
++
+ #if defined(__cplusplus)
+ }
+ #endif
+diff --git a/xf86drmMode.c b/xf86drmMode.c
+index a4873a0f..628965c9 100644
+--- a/xf86drmMode.c
++++ b/xf86drmMode.c
+@@ -994,7 +994,9 @@ drm_public int drmCheckModesettingSupported(const char *busid)
+ 	drmClose(fd);
+ 	return 0;
+ #endif
+-	return -ENOSYS;
++
++/* for now return 0 on solaris */
++	return 0;
+ }
+ 
+ drm_public int drmModeCrtcGetGamma(int fd, uint32_t crtc_id, uint32_t size,

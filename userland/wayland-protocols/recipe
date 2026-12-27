@@ -1,0 +1,12 @@
+# Wayland protocol extensions (XML + pkg-config); needed by every compositor and toolkit.
+version=1.50
+fmri=library/wayland-protocols
+summary="Wayland protocol extensions (wayland-protocols)"
+url=https://gitlab.freedesktop.org/wayland/wayland-protocols
+license=MIT
+classification=Development/X11
+git=https://gitlab.freedesktop.org/wayland/wayland-protocols.git
+tag=1.50
+build=meson
+meson_opts="-Dtests=false"
+check=0

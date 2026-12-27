@@ -1,0 +1,22 @@
+# wlroots: modular Wayland compositor library (sway, labwc, river, ...).
+# Phase 1: X11 and nested-Wayland backends, pixman renderer, Xwayland.
+# DRM/libinput/session backends come with phases 2-4 (docs/wayland-plan.md).
+version=0.20.3
+fmri=library/desktop/wlroots
+summary="wlroots modular Wayland compositor library (with tinywl)"
+url=https://gitlab.freedesktop.org/wlroots/wlroots
+license=MIT
+classification=System/Libraries
+git=https://gitlab.freedesktop.org/wlroots/wlroots.git
+tag=0.20.3
+build=custom
+build_custom() {
+  meson setup ../build --prefix=/usr --libdir=lib/amd64 --buildtype=release \
+    -Dbackends=x11 -Drenderers= -Dallocators= -Dsession=disabled -Dxwayland=enabled \
+    -Dexamples=true -Dcolor-management=disabled -Dlibliftoff=disabled > ../setup.log 2>&1 ||
+    { tail -20 ../setup.log; return 1; }
+  ninja -C ../build -j$jobs > ../build.log 2>&1 || { grep -E "error|FAILED" ../build.log | head -20; return 1; }
+  meson install -C ../build --no-rebuild > ../install.log 2>&1
+  # tinywl, the reference compositor, is not installed by meson.
+  mkdir -p "$DESTDIR/usr/bin" && install -m 0755 ../build/tinywl/tinywl "$DESTDIR/usr/bin/tinywl"
+}
