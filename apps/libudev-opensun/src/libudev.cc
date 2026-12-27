@@ -362,7 +362,7 @@ UDEV_EXPORT int udev_enumerate_scan_devices(udev_enumerate *e) {
 }
 UDEV_EXPORT int udev_enumerate_scan_subsystems(udev_enumerate *e) {
   if (!e) return -EINVAL;
-  for (const char *s : {"drm", "input", "sound", "block", "net"}) e->results.push_back(std::string("/sys/class/") + s);
+  for (const char *s : {"drm", "input", "sound", "block", "net", "dmi"}) e->results.push_back(std::string("/sys/class/") + s);
   return 0;
 }
 UDEV_EXPORT udev_list_entry *udev_enumerate_get_list_entry(udev_enumerate *e) {

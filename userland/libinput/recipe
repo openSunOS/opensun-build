@@ -13,3 +13,5 @@ tag=1.33.1
 build=meson
 meson_opts="-Dlibwacom=false -Ddebug-gui=false -Dtests=false -Ddocumentation=false -Dinstall-tests=false -Dc_args=['-D__EXTENSIONS__','-I/usr/lib/opensun/include']"
 check=0
+# Upstream's Python analysis helpers are developer tools; not shipped.
+drop="usr/lib/opensun/libexec/libinput/libinput-analyze-* usr/lib/opensun/libexec/libinput/libinput-measure-* usr/lib/opensun/libexec/libinput/libinput-replay usr/lib/opensun/libexec/libinput/libinput-list-kernel-devices"

@@ -1,6 +1,6 @@
 # libudev-opensun: OpenSun's libudev API implementation for illumos (apps/libudev-opensun).
 # A general libudev compatibility library (see its README), not COSMIC-specific.
-version=0.2.0
+version=0.3.0
 fmri=library/opensun/libudev
 prefix=/usr   # the system libudev: OI ships none
 summary="libudev API for illumos (device discovery for Wayland, Mesa, SDL, PipeWire, ...)"

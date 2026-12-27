@@ -46,6 +46,13 @@ typedef unsigned long __kernel_ulong_t;
 #define _IOC(dir, type, nr, size) \
   ((dir) | (((size) & IOCPARM_MASK) << 16) | ((type) << 8) | (nr))
 #endif
+#ifndef __BITS_PER_LONG
+#ifdef _LP64
+#define __BITS_PER_LONG 64
+#else
+#define __BITS_PER_LONG 32
+#endif
+#endif
 #ifndef _IOWINT
 #define _IOWINT(g, n) _IOC(_IOC_NONE, (g), (n), sizeof(int))
 #endif

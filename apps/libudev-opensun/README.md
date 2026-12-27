@@ -21,6 +21,7 @@ devices; `src/registry.cc` lists them. Add a file there to add a subsystem.
 | `sound` | `/dev/sound/N`, `/dev/dsp*`, `/dev/mixer*` | OSS-style; cardN with dsp/mixer children |
 | `block` | `/dev/dsk/cXtYdZp0` (+ `sN`, `pN`) | disks and partitions |
 | `net` | `/dev/net/*` | GLDv3 datalinks; no device node, `INTERFACE` set |
+| `dmi` | SMBIOS (`libsmbios`) | `/sys/devices/virtual/dmi/id`: `MODALIAS` + sysattrs (libinput quirks, fwupd) |
 
 ## API coverage
 Implemented: context, list entries, devices (lookups by syspath, devnum,

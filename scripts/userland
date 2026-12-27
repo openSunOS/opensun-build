@@ -12,6 +12,7 @@
 #   git tag              or   tarball sha256           (source)
 #   build=meson|custom   meson_opts   check=0|1         (build)
 #   actions              extra manifest lines (dependencies, excludes)
+#   drop                 globs under the proto root to leave out (e.g. dev-only scripts)
 # and, for build=custom, defines build_custom() (runs in the source dir,
 # installs into $DESTDIR).
 # scripts/repo build republishes every built component after recreating the repo.
@@ -44,7 +45,7 @@ export PATH=/usr/gnu/bin:/usr/bin:/usr/sbin
 export PKG_CONFIG_PATH=/usr/lib/opensun/lib/amd64/pkgconfig:/usr/lib/opensun/share/pkgconfig:/usr/lib/amd64/pkgconfig:/usr/share/pkgconfig
 export LDFLAGS="-Wl,-R/usr/lib/opensun/lib/amd64"
 n=$n; w=$gw/\$n; pkgvers=$pkgvers; jobs=$jobs
-build=meson; prefix=/usr; meson_opts=; check=0; actions=; git=; tag=; tarball=; sha256=
+build=meson; prefix=/usr; meson_opts=; check=0; actions=; drop=; git=; tag=; tarball=; sha256=
 . \$w/userland/\$n/recipe
 cd \$w
 # --- source ---
@@ -81,6 +82,8 @@ case "\$build" in
   custom) build_custom ;;
 esac
 cd \$w
+# drop: space-separated globs (relative to the prefix root) left out of the package.
+for g in \$drop; do rm -rf proto/\$g; done
 # --- manifest ---
 cat > transforms <<'T'
 <transform file path=.*\.(a|la)\$ -> drop>
