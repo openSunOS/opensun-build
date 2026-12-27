@@ -27,6 +27,7 @@ build_custom() {
 #include <sys/types.h>
 #include <sys/time.h>
 #include <sys/ioccom.h>
+#include <sys/ioctl.h> /* Linux input.h users expect ioctl() */
 typedef uint8_t __u8;
 typedef uint16_t __u16;
 typedef int16_t __s16;

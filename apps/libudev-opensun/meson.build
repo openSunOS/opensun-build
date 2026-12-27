@@ -1,14 +1,22 @@
-project('libudev-opensun', 'cpp', version: '0.1.0',
+project('libudev-opensun', 'cpp', version: '0.2.0',
   default_options: ['cpp_std=c++17', 'warning_level=2'])
-# Report a recent udev ABI version so consumers' version checks pass.
+# The udev ABI level reported to consumers' pkg-config version checks.
 udev_version = '254'
-lib = shared_library('udev', 'libudev.cc',
+sources = files(
+  'src/libudev.cc',      # public libudev API
+  'src/registry.cc',     # provider list + helpers
+  'src/providers/drm.cc',
+  'src/providers/input.cc',
+  'src/providers/sound.cc',
+  'src/providers/block.cc',
+  'src/providers/net.cc',
+)
+lib = shared_library('udev', sources,
   version: '1.7.7', soversion: '1',
   cpp_args: ['-D__EXTENSIONS__', '-fvisibility=hidden'],
   install: true)
 install_headers('libudev.h')
-pkg = import('pkgconfig')
-pkg.generate(lib, name: 'libudev', filebase: 'libudev', version: udev_version,
-  description: 'libudev API for OpenSun (illumos), from libudev-opensun')
-test_bin = executable('udev-list', 'udev-list.cc', link_with: lib, install: true)
-test('udev-list', test_bin)
+import('pkgconfig').generate(lib, name: 'libudev', filebase: 'libudev', version: udev_version,
+  description: 'libudev API for illumos (libudev-opensun)')
+udev_list = executable('udev-list', 'udev-list.cc', link_with: lib, install: true)
+test('udev-list', udev_list)

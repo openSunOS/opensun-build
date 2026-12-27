@@ -1,12 +1,10 @@
-// libudev-opensun: the libudev C API on illumos.
-//
-// illumos has no udev. This library gives libudev users (libinput, wlroots,
-// Smithay/cosmic-comp, Mesa) a device view built from illumos device nodes:
-//   drm     /dev/dri/card*, /dev/dri/renderD*   (seat tags, PCI parent, boot_vga)
-//   input   /dev/input/event*                   (once OpenSun has an evdev-style driver)
-// Hotplug is not reported yet: monitors return a valid fd that never fires.
+// libudev-opensun: the libudev C API on illumos (public API layer).
+// Devices come from the providers in src/providers/ (see device.h); this file
+// only maps them onto libudev objects. Hotplug monitors are quiet fds until
+// illumos sysevent support lands.
 // SPDX-License-Identifier: MIT
-#include "libudev.h"
+#include "../libudev.h"
+#include "device.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -44,77 +42,8 @@ struct List {
   }
 };
 
-struct DeviceInfo {
-  std::string syspath, sysname, subsystem, devtype, devnode, driver;
-  dev_t devnum = 0;
-  std::map<std::string, std::string> props, sysattrs;
-  std::vector<std::string> tags;
-  std::shared_ptr<DeviceInfo> parent;
-};
-
-std::string sysnum_of(const std::string &name) {
-  size_t i = name.size();
-  while (i > 0 && name[i - 1] >= '0' && name[i - 1] <= '9') i--;
-  return name.substr(i);
-}
-
-std::shared_ptr<DeviceInfo> make_node(const std::string &dir, const std::string &name,
-                                      const std::string &subsystem, int index) {
-  std::string node = dir + "/" + name;
-  struct stat st;
-  if (stat(node.c_str(), &st) != 0 || !S_ISCHR(st.st_mode)) return nullptr;
-  auto d = std::make_shared<DeviceInfo>();
-  d->sysname = name;
-  d->subsystem = subsystem;
-  d->devnode = node;
-  d->devnum = st.st_rdev;
-  d->props["DEVNAME"] = node;
-  d->props["SUBSYSTEM"] = subsystem;
-  d->props["MAJOR"] = std::to_string(major(st.st_rdev));
-  d->props["MINOR"] = std::to_string(minor(st.st_rdev));
-  d->props["ID_SEAT"] = "seat0";
-  d->tags = {"seat", "uaccess"};
-  if (subsystem == "drm") {
-    d->devtype = "drm_minor";
-    d->syspath = "/sys/devices/opensun/drm" + std::to_string(index) + "/drm/" + name;
-    if (name.rfind("card", 0) == 0) d->tags.push_back("master-of-seat");
-    auto pci = std::make_shared<DeviceInfo>();
-    pci->subsystem = "pci";
-    pci->sysname = "opensun-gpu" + std::to_string(index);
-    pci->syspath = "/sys/devices/opensun/drm" + std::to_string(index);
-    pci->props["SUBSYSTEM"] = "pci";
-    pci->sysattrs["boot_vga"] = index == 0 ? "1" : "0";
-    d->parent = pci;
-  } else {
-    d->syspath = "/sys/devices/opensun/input/" + name;
-    d->props["ID_INPUT"] = "1";
-  }
-  d->props["DEVPATH"] = d->syspath.substr(4);
-  if (!d->devtype.empty()) d->props["DEVTYPE"] = d->devtype;
-  return d;
-}
-
-std::vector<std::shared_ptr<DeviceInfo>> scan_all() {
-  std::vector<std::shared_ptr<DeviceInfo>> out;
-  struct Src { const char *dir, *prefix, *subsystem; };
-  const Src srcs[] = {{"/dev/dri", "card", "drm"}, {"/dev/dri", "renderD", "drm"},
-                      {"/dev/input", "event", "input"}};
-  for (auto &s : srcs) {
-    DIR *dp = opendir(s.dir);
-    if (!dp) continue;
-    std::vector<std::string> names;
-    while (dirent *e = readdir(dp))
-      if (std::strncmp(e->d_name, s.prefix, std::strlen(s.prefix)) == 0) names.push_back(e->d_name);
-    closedir(dp);
-    std::sort(names.begin(), names.end());
-    for (auto &n : names) {
-      int index = std::atoi(sysnum_of(n).c_str());
-      if (std::string(s.prefix) == "renderD") index -= 128;
-      if (auto d = make_node(s.dir, n, s.subsystem, index)) out.push_back(d);
-    }
-  }
-  return out;
-}
+using DeviceInfo = opensun_udev::Device;
+using opensun_udev::scan_all;
 
 }  // namespace
 
@@ -433,8 +362,7 @@ UDEV_EXPORT int udev_enumerate_scan_devices(udev_enumerate *e) {
 }
 UDEV_EXPORT int udev_enumerate_scan_subsystems(udev_enumerate *e) {
   if (!e) return -EINVAL;
-  e->results.push_back("/sys/class/drm");
-  e->results.push_back("/sys/class/input");
+  for (const char *s : {"drm", "input", "sound", "block", "net"}) e->results.push_back(std::string("/sys/class/") + s);
   return 0;
 }
 UDEV_EXPORT udev_list_entry *udev_enumerate_get_list_entry(udev_enumerate *e) {

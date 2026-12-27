@@ -1,0 +1,18 @@
+# mtdev: multitouch protocol translation (libinput dependency).
+version=1.1.7
+fmri=library/opensun/mtdev
+prefix=/usr/lib/opensun
+summary="mtdev multitouch protocol translation library"
+url=https://bitmath.org/code/mtdev/
+license=MIT
+classification=System/Libraries
+git=https://bitmath.org/git/mtdev.git
+tag=v1.1.7
+build=custom
+build_custom() {
+  autoreconf -fi > ../autoreconf.log 2>&1 || { tail ../autoreconf.log; return 1; }
+  CPPFLAGS="-D__EXTENSIONS__ -I/usr/lib/opensun/include" ./configure --prefix=$prefix --libdir=$prefix/lib/amd64 \
+    --disable-static > ../configure.log 2>&1 || { tail -20 ../configure.log; return 1; }
+  gmake -j$jobs > ../build.log 2>&1 || { grep -E "error" ../build.log | head -20; return 1; }
+  gmake install DESTDIR="$DESTDIR" > ../install.log 2>&1
+}

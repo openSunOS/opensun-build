@@ -1,0 +1,15 @@
+# libinput: input device handling for Wayland compositors (wlroots, cosmic-comp).
+# Built against libudev-opensun and libevdev; illumos devices appear once
+# OpenSun has an evdev-style input driver (docs/wayland-plan.md, phase 3).
+version=1.33.1
+fmri=library/opensun/libinput
+prefix=/usr/lib/opensun
+summary="libinput input device library (illumos device backend pending)"
+url=https://gitlab.freedesktop.org/libinput/libinput
+license=MIT
+classification=System/Libraries
+git=https://gitlab.freedesktop.org/libinput/libinput.git
+tag=1.33.1
+build=meson
+meson_opts="-Dlibwacom=false -Ddebug-gui=false -Dtests=false -Ddocumentation=false -Dinstall-tests=false -Dc_args=['-D__EXTENSIONS__','-I/usr/lib/opensun/include']"
+check=0
