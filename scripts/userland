@@ -89,7 +89,11 @@ case "\$build" in
     export LIBCLANG_PATH=/usr/clang/21/lib CARGO_BUILD_JOBS=\$jobs CARGO_TARGET_DIR=$gw/cargo-target PATH=\$PATH:/usr/local/bin
     export RUSTFLAGS="-C link-arg=-Wl,-R/usr/lib/opensun/lib/amd64 -L /usr/lib/opensun/lib/amd64"
     export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
-    export GETTEXT_SYSTEM=1   # gettext-sys: use GNU gettext from text/gnu-gettext
+    # gettext-sys: illumos libc has the whole gettext API (libintl.so filters to it).
+    export GETTEXT_DIR=/usr GETTEXT_LIB_DIR=/usr/lib/amd64 GETTEXT_INCLUDE_DIR=/usr/include
+    # Build scripts that write into the source tree (xdgen: target/xdgen) must
+    # rerun for a fresh tree even when the shared target dir has their output.
+    find . -name build.rs -not -path "./target/*" -exec touch {} +
     cfg=\$(bash \$w/scripts/cargo-crate-patches . \$w/patches/crates \$w/crates)
     cargo build --release --config "\$cfg" \$cargo_opts > ../build.log 2>&1 ||
       { grep -E "^error" -A6 ../build.log | head -40; exit 1; }
