@@ -1,0 +1,12 @@
+# dav1d: AV1 decoder (AVIF images; cosmic-bg wallpapers, browsers, players).
+version=1.5.1
+fmri=library/video/dav1d
+summary="dav1d AV1 video decoder"
+url=https://code.videolan.org/videolan/dav1d
+license=BSD-2-Clause
+classification="System/Multimedia Libraries"
+git=https://code.videolan.org/videolan/dav1d.git
+tag=1.5.1
+build=meson
+meson_opts="-Denable_tools=false -Denable_tests=true -Dc_args=['-D__EXTENSIONS__']"
+check=1

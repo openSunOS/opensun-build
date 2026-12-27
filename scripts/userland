@@ -48,7 +48,7 @@ export PATH=/usr/gnu/bin:/usr/bin:/usr/sbin
 export PKG_CONFIG_PATH=/usr/lib/opensun/lib/amd64/pkgconfig:/usr/lib/opensun/share/pkgconfig:/usr/lib/amd64/pkgconfig:/usr/share/pkgconfig
 export LDFLAGS="-Wl,-R/usr/lib/opensun/lib/amd64"
 n=$n; w=$gw/\$n; pkgvers=$pkgvers; jobs=$jobs
-build=meson; prefix=/usr; meson_opts=; check=0; actions=; drop=; git=; tag=; tarball=; sha256=; cargo_opts=; cargo_bins=
+build=meson; prefix=/usr; meson_opts=; check=0; actions=; drop=; git=; tag=; tarball=; sha256=; cargo_opts=; cargo_bins=; just_install=
 . \$w/userland/\$n/recipe
 cd \$w
 # --- source ---
@@ -84,14 +84,21 @@ case "\$build" in
     meson install -C ../build --no-rebuild > ../install.log 2>&1 ;;
   cargo)
     # Rust: crates.io/git crates with OpenSun illumos patches (patches/crates),
-    # no fat LTO (RAM), target dir kept outside src for incremental rebuilds.
-    export LIBCLANG_PATH=/usr/clang/21/lib CARGO_BUILD_JOBS=\$jobs CARGO_TARGET_DIR=\$w/target
+    # no fat LTO (RAM); one target dir shared by all Rust packages, so common
+    # crates (libcosmic, iced, smithay) build once.
+    export LIBCLANG_PATH=/usr/clang/21/lib CARGO_BUILD_JOBS=\$jobs CARGO_TARGET_DIR=$gw/cargo-target PATH=\$PATH:/usr/local/bin
     export RUSTFLAGS="-C link-arg=-Wl,-R/usr/lib/opensun/lib/amd64 -L /usr/lib/opensun/lib/amd64"
     export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+    export GETTEXT_SYSTEM=1   # gettext-sys: use GNU gettext from text/gnu-gettext
     cfg=\$(bash \$w/scripts/cargo-crate-patches . \$w/patches/crates \$w/crates)
     cargo build --release --config "\$cfg" \$cargo_opts > ../build.log 2>&1 ||
       { grep -E "^error" -A6 ../build.log | head -40; exit 1; }
-    if type build_install >/dev/null 2>&1; then build_install; else
+    if type build_install >/dev/null 2>&1; then build_install
+    elif { [ -f justfile ] || [ -f Justfile ]; } && [ -z "\$cargo_bins" ]; then
+      # Upstream install steps (COSMIC uses just); just is built from crates.io.
+      just --set rootdir "\$DESTDIR" --set prefix "\$prefix" \${just_install:-install} > ../install.log 2>&1 ||
+        { tail -20 ../install.log; exit 1; }
+    else
       for b in \$cargo_bins; do install -Dm0755 \$CARGO_TARGET_DIR/release/\$b \$DESTDIR\$prefix/bin/\$b; done
     fi ;;
   custom) build_custom ;;

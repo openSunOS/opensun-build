@@ -1,4 +1,4 @@
-# Linux evdev UAPI headers (linux/input.h, linux/input-event-codes.h), as
+# Linux evdev UAPI headers (linux/input.h, uinput.h, input-event-codes.h), as
 # FreeBSD's evdev-proto ships them: wlroots, libinput, Xwayland, toolkits
 # and games use these key/button codes. Headers only; illumos has no evdev
 # driver yet (see docs/wayland-plan.md, phase 3).
@@ -39,13 +39,21 @@ typedef unsigned long __kernel_ulong_t;
 #ifndef __user
 #define __user
 #endif
-#ifndef _IOC_READ
-#define _IOC_NONE 0U
-#define _IOC_WRITE IOC_IN
-#define _IOC_READ IOC_OUT
-#define _IOC(dir, type, nr, size) \
-  ((dir) | (((size) & IOCPARM_MASK) << 16) | ((type) << 8) | (nr))
-#endif
+/*
+ * Linux ioctl encoding (dir:2 size:14 type:8 nr:8) under private names, so
+ * illumos's own _IO* macros (<sys/ioccom.h>) stay intact for other ioctls.
+ * illumos's evdev driver (illumos-evdev) speaks this encoding.
+ */
+#define _LINUX_IOC_NONE 0U
+#define _LINUX_IOC_WRITE 1U
+#define _LINUX_IOC_READ 2U
+#define _LINUX_IOC(dir, type, nr, size) \
+  (((dir) << 30) | (((size) & 0x3fffU) << 16) | ((type) << 8) | (nr))
+#define _LINUX_IO(type, nr) _LINUX_IOC(_LINUX_IOC_NONE, (type), (nr), 0)
+#define _LINUX_IOR(type, nr, t) _LINUX_IOC(_LINUX_IOC_READ, (type), (nr), sizeof(t))
+#define _LINUX_IOW(type, nr, t) _LINUX_IOC(_LINUX_IOC_WRITE, (type), (nr), sizeof(t))
+#define _LINUX_IOWR(type, nr, t) \
+  _LINUX_IOC(_LINUX_IOC_READ | _LINUX_IOC_WRITE, (type), (nr), sizeof(t))
 #ifndef __BITS_PER_LONG
 #ifdef _LP64
 #define __BITS_PER_LONG 64
@@ -53,14 +61,18 @@ typedef unsigned long __kernel_ulong_t;
 #define __BITS_PER_LONG 32
 #endif
 #endif
-#ifndef _IOWINT
-#define _IOWINT(g, n) _IOC(_IOC_NONE, (g), (n), sizeof(int))
-#endif
+#define _LINUX_IOWINT(g, n) _LINUX_IOW((g), (n), int)
 #endif
 H
-  sed -e 's|#include <linux/types.h>|#include "opensun-compat.h"|' \
-      -e 's|#include <sys/ioctl.h>||' "$d/input.h.linux" > "$d/input.h"
-  rm "$d/input.h.linux"
+  curl -sSfL -o "$d/uinput.h.linux" "$base/uinput.h"
+  for h in input uinput; do
+    sed -E -e 's|#include <linux/types.h>|#include "opensun-compat.h"|' \
+        -e 's|#include <sys/ioctl.h>||' \
+        -e 's/\b_IO(C|R|W|WR|WINT)?\(/_LINUX_IO\1(/g' \
+        -e 's/\b_IOC_(READ|WRITE|NONE)\b/_LINUX_IOC_\1/g' "$d/$h.h.linux" > "$d/$h.h"
+    rm "$d/$h.h.linux"
+  done
+  # uinput.h includes <linux/input.h> by that name.
   mkdir -p $DESTDIR/usr/lib/opensun/share/pkgconfig
   cat > $DESTDIR/usr/lib/opensun/share/pkgconfig/evdev-headers.pc <<PC
 prefix=/usr/lib/opensun

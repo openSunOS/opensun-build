@@ -1020,7 +1020,7 @@ index 0000000..30f3c9e
 +#endif
 diff --git a/include/linux/sunos/input.h b/include/linux/sunos/input.h
 new file mode 100644
-index 0000000..7393249
+index 0000000..c27a192
 --- /dev/null
 +++ b/include/linux/sunos/input.h
 @@ -0,0 +1,539 @@
@@ -1155,20 +1155,20 @@ index 0000000..7393249
 +	__u64 codes_ptr;
 +};
 +
-+#define EVIOCGVERSION		_IOR('E', 0x01, int)			/* get driver version */
-+#define EVIOCGID		_IOR('E', 0x02, struct input_id)	/* get device ID */
-+#define EVIOCGREP		_IOR('E', 0x03, unsigned int[2])	/* get repeat settings */
-+#define EVIOCSREP		_IOW('E', 0x03, unsigned int[2])	/* set repeat settings */
++#define EVIOCGVERSION		_LINUX_IOR('E', 0x01, int)			/* get driver version */
++#define EVIOCGID		_LINUX_IOR('E', 0x02, struct input_id)	/* get device ID */
++#define EVIOCGREP		_LINUX_IOR('E', 0x03, unsigned int[2])	/* get repeat settings */
++#define EVIOCSREP		_LINUX_IOW('E', 0x03, unsigned int[2])	/* set repeat settings */
 +
-+#define EVIOCGKEYCODE		_IOR('E', 0x04, unsigned int[2])        /* get keycode */
-+#define EVIOCGKEYCODE_V2	_IOR('E', 0x04, struct input_keymap_entry)
-+#define EVIOCSKEYCODE		_IOW('E', 0x04, unsigned int[2])        /* set keycode */
-+#define EVIOCSKEYCODE_V2	_IOW('E', 0x04, struct input_keymap_entry)
++#define EVIOCGKEYCODE		_LINUX_IOR('E', 0x04, unsigned int[2])        /* get keycode */
++#define EVIOCGKEYCODE_V2	_LINUX_IOR('E', 0x04, struct input_keymap_entry)
++#define EVIOCSKEYCODE		_LINUX_IOW('E', 0x04, unsigned int[2])        /* set keycode */
++#define EVIOCSKEYCODE_V2	_LINUX_IOW('E', 0x04, struct input_keymap_entry)
 +
-+#define EVIOCGNAME(len)		_IOC(_IOC_READ, 'E', 0x06, len)		/* get device name */
-+#define EVIOCGPHYS(len)		_IOC(_IOC_READ, 'E', 0x07, len)		/* get physical location */
-+#define EVIOCGUNIQ(len)		_IOC(_IOC_READ, 'E', 0x08, len)		/* get unique identifier */
-+#define EVIOCGPROP(len)		_IOC(_IOC_READ, 'E', 0x09, len)		/* get device properties */
++#define EVIOCGNAME(len)		_LINUX_IOC(_LINUX_IOC_READ, 'E', 0x06, len)		/* get device name */
++#define EVIOCGPHYS(len)		_LINUX_IOC(_LINUX_IOC_READ, 'E', 0x07, len)		/* get physical location */
++#define EVIOCGUNIQ(len)		_LINUX_IOC(_LINUX_IOC_READ, 'E', 0x08, len)		/* get unique identifier */
++#define EVIOCGPROP(len)		_LINUX_IOC(_LINUX_IOC_READ, 'E', 0x09, len)		/* get device properties */
 +
 +/**
 + * EVIOCGMTSLOTS(len) - get MT slot values
@@ -1194,23 +1194,23 @@ index 0000000..7393249
 + *
 + * If the request code is not an ABS_MT value, -EINVAL is returned.
 + */
-+#define EVIOCGMTSLOTS(len)	_IOC(_IOC_READ, 'E', 0x0a, len)
++#define EVIOCGMTSLOTS(len)	_LINUX_IOC(_LINUX_IOC_READ, 'E', 0x0a, len)
 +
-+#define EVIOCGKEY(len)		_IOC(_IOC_READ, 'E', 0x18, len)		/* get global key state */
-+#define EVIOCGLED(len)		_IOC(_IOC_READ, 'E', 0x19, len)		/* get all LEDs */
-+#define EVIOCGSND(len)		_IOC(_IOC_READ, 'E', 0x1a, len)		/* get all sounds status */
-+#define EVIOCGSW(len)		_IOC(_IOC_READ, 'E', 0x1b, len)		/* get all switch states */
++#define EVIOCGKEY(len)		_LINUX_IOC(_LINUX_IOC_READ, 'E', 0x18, len)		/* get global key state */
++#define EVIOCGLED(len)		_LINUX_IOC(_LINUX_IOC_READ, 'E', 0x19, len)		/* get all LEDs */
++#define EVIOCGSND(len)		_LINUX_IOC(_LINUX_IOC_READ, 'E', 0x1a, len)		/* get all sounds status */
++#define EVIOCGSW(len)		_LINUX_IOC(_LINUX_IOC_READ, 'E', 0x1b, len)		/* get all switch states */
 +
-+#define EVIOCGBIT(ev,len)	_IOC(_IOC_READ, 'E', 0x20 + (ev), len)	/* get event bits */
-+#define EVIOCGABS(abs)		_IOR('E', 0x40 + (abs), struct input_absinfo)	/* get abs value/limits */
-+#define EVIOCSABS(abs)		_IOW('E', 0xc0 + (abs), struct input_absinfo)	/* set abs value/limits */
++#define EVIOCGBIT(ev,len)	_LINUX_IOC(_LINUX_IOC_READ, 'E', 0x20 + (ev), len)	/* get event bits */
++#define EVIOCGABS(abs)		_LINUX_IOR('E', 0x40 + (abs), struct input_absinfo)	/* get abs value/limits */
++#define EVIOCSABS(abs)		_LINUX_IOW('E', 0xc0 + (abs), struct input_absinfo)	/* set abs value/limits */
 +
-+#define EVIOCSFF		_IOW('E', 0x80, struct ff_effect)	/* send a force effect to a force feedback device */
-+#define EVIOCRMFF		_IOW('E', 0x81, int)			/* Erase a force effect */
-+#define EVIOCGEFFECTS		_IOR('E', 0x84, int)			/* Report number of effects playable at the same time */
++#define EVIOCSFF		_LINUX_IOW('E', 0x80, struct ff_effect)	/* send a force effect to a force feedback device */
++#define EVIOCRMFF		_LINUX_IOW('E', 0x81, int)			/* Erase a force effect */
++#define EVIOCGEFFECTS		_LINUX_IOR('E', 0x84, int)			/* Report number of effects playable at the same time */
 +
-+#define EVIOCGRAB		_IOW('E', 0x90, int)			/* Grab/Release device */
-+#define EVIOCREVOKE		_IOW('E', 0x91, int)			/* Revoke device access */
++#define EVIOCGRAB		_LINUX_IOW('E', 0x90, int)			/* Grab/Release device */
++#define EVIOCREVOKE		_LINUX_IOW('E', 0x91, int)			/* Revoke device access */
 +
 +/**
 + * EVIOCGMASK - Retrieve current event mask
@@ -1241,7 +1241,7 @@ index 0000000..7393249
 + * if the receive-buffer points to invalid memory, or EINVAL if the kernel
 + * does not implement the ioctl.
 + */
-+#define EVIOCGMASK		_IOR('E', 0x92, struct input_mask)	/* Get event-masks */
++#define EVIOCGMASK		_LINUX_IOR('E', 0x92, struct input_mask)	/* Get event-masks */
 +
 +/**
 + * EVIOCSMASK - Set event mask
@@ -1264,9 +1264,9 @@ index 0000000..7393249
 + * returned if the receive-buffer points to invalid memory. EINVAL is returned
 + * if the kernel does not implement the ioctl.
 + */
-+#define EVIOCSMASK		_IOW('E', 0x93, struct input_mask)	/* Set event-masks */
++#define EVIOCSMASK		_LINUX_IOW('E', 0x93, struct input_mask)	/* Set event-masks */
 +
-+#define EVIOCSCLOCKID		_IOW('E', 0xa0, int)			/* Set clockid to be used for timestamps */
++#define EVIOCSCLOCKID		_LINUX_IOW('E', 0xa0, int)			/* Set clockid to be used for timestamps */
 +
 +/*
 + * IDs.
@@ -1565,10 +1565,10 @@ index 0000000..7393249
 +#endif /* _UAPI_INPUT_H */
 diff --git a/include/linux/sunos/opensun-compat.h b/include/linux/sunos/opensun-compat.h
 new file mode 100644
-index 0000000..116b6b8
+index 0000000..5febb22
 --- /dev/null
 +++ b/include/linux/sunos/opensun-compat.h
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,43 @@
 +/* Linux kernel types and ioctl encoding for evdev headers on illumos. */
 +#ifndef _OPENSUN_EVDEV_COMPAT_H
 +#define _OPENSUN_EVDEV_COMPAT_H
@@ -1576,6 +1576,7 @@ index 0000000..116b6b8
 +#include <sys/types.h>
 +#include <sys/time.h>
 +#include <sys/ioccom.h>
++#include <sys/ioctl.h> /* Linux input.h users expect ioctl() */
 +typedef uint8_t __u8;
 +typedef uint16_t __u16;
 +typedef int16_t __s16;
@@ -1587,20 +1588,33 @@ index 0000000..116b6b8
 +#ifndef __user
 +#define __user
 +#endif
-+#ifndef _IOC_READ
-+#define _IOC_NONE 0U
-+#define _IOC_WRITE IOC_IN
-+#define _IOC_READ IOC_OUT
-+#define _IOC(dir, type, nr, size) \
-+  ((dir) | (((size) & IOCPARM_MASK) << 16) | ((type) << 8) | (nr))
++/*
++ * Linux ioctl encoding (dir:2 size:14 type:8 nr:8) under private names, so
++ * illumos's own _IO* macros (<sys/ioccom.h>) stay intact for other ioctls.
++ * illumos's evdev driver (illumos-evdev) speaks this encoding.
++ */
++#define _LINUX_IOC_NONE 0U
++#define _LINUX_IOC_WRITE 1U
++#define _LINUX_IOC_READ 2U
++#define _LINUX_IOC(dir, type, nr, size) \
++  (((dir) << 30) | (((size) & 0x3fffU) << 16) | ((type) << 8) | (nr))
++#define _LINUX_IO(type, nr) _LINUX_IOC(_LINUX_IOC_NONE, (type), (nr), 0)
++#define _LINUX_IOR(type, nr, t) _LINUX_IOC(_LINUX_IOC_READ, (type), (nr), sizeof(t))
++#define _LINUX_IOW(type, nr, t) _LINUX_IOC(_LINUX_IOC_WRITE, (type), (nr), sizeof(t))
++#define _LINUX_IOWR(type, nr, t) \
++  _LINUX_IOC(_LINUX_IOC_READ | _LINUX_IOC_WRITE, (type), (nr), sizeof(t))
++#ifndef __BITS_PER_LONG
++#ifdef _LP64
++#define __BITS_PER_LONG 64
++#else
++#define __BITS_PER_LONG 32
 +#endif
-+#ifndef _IOWINT
-+#define _IOWINT(g, n) _IOC(_IOC_NONE, (g), (n), sizeof(int))
 +#endif
++#define _LINUX_IOWINT(g, n) _LINUX_IOW((g), (n), int)
 +#endif
 diff --git a/include/linux/sunos/uinput.h b/include/linux/sunos/uinput.h
 new file mode 100644
-index 0000000..fc6253c
+index 0000000..7ff4662
 --- /dev/null
 +++ b/include/linux/sunos/uinput.h
 @@ -0,0 +1,232 @@
@@ -1646,34 +1660,34 @@ index 0000000..fc6253c
 +#ifndef _UAPI__UINPUT_H_
 +#define _UAPI__UINPUT_H_
 +
-+#include <sys/types.h>
++#include "opensun-compat.h"
 +#include <linux/input.h>
 +
 +#define UINPUT_VERSION		5
 +#define UINPUT_MAX_NAME_SIZE	80
 +
 +struct uinput_ff_upload {
-+	uint32_t			request_id;
-+	int32_t			retval;
++	__u32			request_id;
++	__s32			retval;
 +	struct ff_effect	effect;
 +	struct ff_effect	old;
 +};
 +
 +struct uinput_ff_erase {
-+	uint32_t			request_id;
-+	int32_t			retval;
-+	uint32_t			effect_id;
++	__u32			request_id;
++	__s32			retval;
++	__u32			effect_id;
 +};
 +
 +/* ioctl */
 +#define UINPUT_IOCTL_BASE	'U'
-+#define UI_DEV_CREATE		_IO(UINPUT_IOCTL_BASE, 1)
-+#define UI_DEV_DESTROY		_IO(UINPUT_IOCTL_BASE, 2)
++#define UI_DEV_CREATE		_LINUX_IO(UINPUT_IOCTL_BASE, 1)
++#define UI_DEV_DESTROY		_LINUX_IO(UINPUT_IOCTL_BASE, 2)
 +
 +struct uinput_setup {
 +	struct input_id id;
 +	char name[UINPUT_MAX_NAME_SIZE];
-+	uint32_t ff_effects_max;
++	__u32 ff_effects_max;
 +};
 +
 +/**
@@ -1703,11 +1717,11 @@ index 0000000..fc6253c
 + * If this call fails, partial data may have already been applied to the
 + * internal device.
 + */
-+#define UI_DEV_SETUP _IOW(UINPUT_IOCTL_BASE, 3, struct uinput_setup)
++#define UI_DEV_SETUP _LINUX_IOW(UINPUT_IOCTL_BASE, 3, struct uinput_setup)
 +
 +struct uinput_abs_setup {
-+	uint16_t  code; /* axis code */
-+	/* uint16_t filler; */
++	__u16  code; /* axis code */
++	/* __u16 filler; */
 +	struct input_absinfo absinfo;
 +};
 +
@@ -1738,24 +1752,24 @@ index 0000000..fc6253c
 + * If this call fails, partial data may have already been applied to the
 + * internal device.
 + */
-+#define UI_ABS_SETUP _IOW(UINPUT_IOCTL_BASE, 4, struct uinput_abs_setup)
++#define UI_ABS_SETUP _LINUX_IOW(UINPUT_IOCTL_BASE, 4, struct uinput_abs_setup)
 +
-+#define UI_SET_EVBIT		_IOWINT(UINPUT_IOCTL_BASE, 100)
-+#define UI_SET_KEYBIT		_IOWINT(UINPUT_IOCTL_BASE, 101)
-+#define UI_SET_RELBIT		_IOWINT(UINPUT_IOCTL_BASE, 102)
-+#define UI_SET_ABSBIT		_IOWINT(UINPUT_IOCTL_BASE, 103)
-+#define UI_SET_MSCBIT		_IOWINT(UINPUT_IOCTL_BASE, 104)
-+#define UI_SET_LEDBIT		_IOWINT(UINPUT_IOCTL_BASE, 105)
-+#define UI_SET_SNDBIT		_IOWINT(UINPUT_IOCTL_BASE, 106)
-+#define UI_SET_FFBIT		_IOWINT(UINPUT_IOCTL_BASE, 107)
-+#define UI_SET_PHYS		_IO(UINPUT_IOCTL_BASE, 108)
-+#define UI_SET_SWBIT		_IOWINT(UINPUT_IOCTL_BASE, 109)
-+#define UI_SET_PROPBIT		_IOWINT(UINPUT_IOCTL_BASE, 110)
++#define UI_SET_EVBIT		_LINUX_IOW(UINPUT_IOCTL_BASE, 100, int)
++#define UI_SET_KEYBIT		_LINUX_IOW(UINPUT_IOCTL_BASE, 101, int)
++#define UI_SET_RELBIT		_LINUX_IOW(UINPUT_IOCTL_BASE, 102, int)
++#define UI_SET_ABSBIT		_LINUX_IOW(UINPUT_IOCTL_BASE, 103, int)
++#define UI_SET_MSCBIT		_LINUX_IOW(UINPUT_IOCTL_BASE, 104, int)
++#define UI_SET_LEDBIT		_LINUX_IOW(UINPUT_IOCTL_BASE, 105, int)
++#define UI_SET_SNDBIT		_LINUX_IOW(UINPUT_IOCTL_BASE, 106, int)
++#define UI_SET_FFBIT		_LINUX_IOW(UINPUT_IOCTL_BASE, 107, int)
++#define UI_SET_PHYS		_LINUX_IOW(UINPUT_IOCTL_BASE, 108, char*)
++#define UI_SET_SWBIT		_LINUX_IOW(UINPUT_IOCTL_BASE, 109, int)
++#define UI_SET_PROPBIT		_LINUX_IOW(UINPUT_IOCTL_BASE, 110, int)
 +
-+#define UI_BEGIN_FF_UPLOAD	_IOWR(UINPUT_IOCTL_BASE, 200, struct uinput_ff_upload)
-+#define UI_END_FF_UPLOAD	_IOW(UINPUT_IOCTL_BASE, 201, struct uinput_ff_upload)
-+#define UI_BEGIN_FF_ERASE	_IOWR(UINPUT_IOCTL_BASE, 202, struct uinput_ff_erase)
-+#define UI_END_FF_ERASE		_IOW(UINPUT_IOCTL_BASE, 203, struct uinput_ff_erase)
++#define UI_BEGIN_FF_UPLOAD	_LINUX_IOWR(UINPUT_IOCTL_BASE, 200, struct uinput_ff_upload)
++#define UI_END_FF_UPLOAD	_LINUX_IOW(UINPUT_IOCTL_BASE, 201, struct uinput_ff_upload)
++#define UI_BEGIN_FF_ERASE	_LINUX_IOWR(UINPUT_IOCTL_BASE, 202, struct uinput_ff_erase)
++#define UI_END_FF_ERASE		_LINUX_IOW(UINPUT_IOCTL_BASE, 203, struct uinput_ff_erase)
 +
 +/**
 + * UI_GET_SYSNAME - get the sysfs name of the created uinput device
@@ -1764,7 +1778,7 @@ index 0000000..fc6253c
 + * The complete sysfs path is then /sys/devices/virtual/input/--NAME--
 + * Usually, it is in the form "inputN"
 + */
-+#define UI_GET_SYSNAME(len)	_IOC(IOC_OUT, UINPUT_IOCTL_BASE, 44, len)
++#define UI_GET_SYSNAME(len)	_LINUX_IOC(_LINUX_IOC_READ, UINPUT_IOCTL_BASE, 44, len)
 +
 +/**
 + * UI_GET_VERSION - Return version of uinput protocol
@@ -1773,7 +1787,7 @@ index 0000000..fc6253c
 + * the integer pointed to by the ioctl argument. The protocol version
 + * is hard-coded in the kernel and is independent of the uinput device.
 + */
-+#define UI_GET_VERSION		_IOR(UINPUT_IOCTL_BASE, 45, unsigned int)
++#define UI_GET_VERSION		_LINUX_IOR(UINPUT_IOCTL_BASE, 45, unsigned int)
 +
 +/*
 + * To write a force-feedback-capable driver, the upload_effect
@@ -1829,11 +1843,11 @@ index 0000000..fc6253c
 +struct uinput_user_dev {
 +	char name[UINPUT_MAX_NAME_SIZE];
 +	struct input_id id;
-+	uint32_t ff_effects_max;
-+	int32_t absmax[ABS_CNT];
-+	int32_t absmin[ABS_CNT];
-+	int32_t absfuzz[ABS_CNT];
-+	int32_t absflat[ABS_CNT];
++	__u32 ff_effects_max;
++	__s32 absmax[ABS_CNT];
++	__s32 absmin[ABS_CNT];
++	__s32 absfuzz[ABS_CNT];
++	__s32 absflat[ABS_CNT];
 +};
 +#endif /* _UAPI__UINPUT_H_ */
 diff --git a/include/linux/uinput.h b/include/linux/uinput.h

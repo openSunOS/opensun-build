@@ -1,0 +1,11 @@
+# cosmic-session: starts and supervises the COSMIC components. start-cosmic
+# uses systemd only when systemctl exists, so illumos runs it directly.
+version=1.12.0
+fmri=desktop/cosmic/cosmic-session
+summary="COSMIC session manager"
+url=https://github.com/pop-os/cosmic-session
+license=GPL-3.0
+classification="Desktop (GNOME)/Sessions"
+git=https://github.com/pop-os/cosmic-session.git
+tag=epoch-1.12.0
+build=cargo

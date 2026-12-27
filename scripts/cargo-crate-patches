@@ -7,6 +7,8 @@
 # PATCHDIR holds one directory per crate, named after a Cargo.lock entry:
 #   <name>-<version>     crates.io crate, e.g. rustix-1.1.6
 #   <name>-<git rev7>    git dependency, e.g. smithay-8a27023
+#   <name>               any version or commit not matched above (a patch that
+#                        no longer applies fails the build)
 # with *.patch files (git diff, -p1) applied in sorted order. Only crates the
 # project actually locks are copied, so one PATCHDIR serves every project.
 #
@@ -33,33 +35,37 @@ add() { # add TABLE NAME PATH
 
 while read -r name ver src; do
   [[ -n $src ]] || continue
-  id= from=
+  id= from= sub= pd=
   case $src in
     registry+*)
-      [[ -d $pdir/$name-$ver ]] || continue
-      id=$name-$ver from=$reg$id ;;
+      id=$name-$ver from=$reg$id
+      if [[ -d $pdir/$id ]]; then pd=$pdir/$id; elif [[ -d $pdir/$name ]]; then pd=$pdir/$name; else continue; fi ;;
     git+*)
       full=${src##*#} rev=${full:0:7}
-      [[ -d $pdir/$name-$rev ]] || continue
       id=$name-$rev
+      if [[ -d $pdir/$id ]]; then pd=$pdir/$id; elif [[ -d $pdir/$name ]]; then pd=$pdir/$name; else continue; fi
       # The crate may sit anywhere inside the (possibly workspace) checkout.
       from=$(for c in "$home"/git/checkouts/*/"$rev"; do
                grep -l "^name = \"$name\"" $(find "$c" -maxdepth 3 -name Cargo.toml) 2>/dev/null; done |
              head -1 | xargs -r dirname)
-      [[ -n $from ]] || { echo "cargo-crate-patches: no checkout for $id" >&2; exit 1; } ;;
+      [[ -n $from ]] || { echo "cargo-crate-patches: no checkout for $id" >&2; exit 1; }
+      # Workspace members inherit from the checkout root: copy all of it.
+      root=$(for c in "$home"/git/checkouts/*/"$rev"; do case $from in "$c"*) echo "$c";; esac; done | head -1)
+      sub=${from#"$root"}; from=$root ;;
     *) continue ;;
   esac
   cp -r "$from" "$out/$id"
-  for p in $(ls "$pdir/$id"/*.patch | sort); do
-    patch -d "$out/$id" -p1 --quiet < "$p" || { echo "cargo-crate-patches: $id: $(basename "$p") failed" >&2; exit 1; }
+  for p in $(ls "$pd"/*.patch | sort); do
+    patch -d "$out/$id$sub" -p1 --quiet --forward < "$p" ||
+      { echo "cargo-crate-patches: $id: $(basename "$pd")/$(basename "$p") does not apply" >&2; exit 1; }
   done
-  echo "crate patch: $id" >&2
+  echo "crate patch: $id ($(basename "$pd"))" >&2
   if [[ $src = git+* ]]; then
     url=${src#git+}; url=${url%%\?*}; url=${url%%#*}
-    add "$url" "$name" "$out/$id"
+    add "$url" "$name" "$out/$id$sub"
     # Projects often redirect a crates.io name to git in [patch.crates-io];
     # the config patch below wins over the manifest's.
-    add crates-io "$name" "$out/$id"
+    add crates-io "$name" "$out/$id$sub"
   else
     add crates-io "$name" "$out/$id"
   fi

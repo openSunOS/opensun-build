@@ -1,0 +1,10 @@
+# cosmic-app-library (COSMIC application library), installed with upstream's justfile.
+version=1.12.0
+fmri=desktop/cosmic/cosmic-app-library
+summary="COSMIC application library"
+url=https://github.com/pop-os/cosmic-app-library
+license=GPL-3.0
+classification="Desktop (GNOME)/Window Managers"
+git=https://github.com/pop-os/cosmic-app-library.git
+tag=epoch-1.12.0
+build=cargo

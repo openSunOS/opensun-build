@@ -1,0 +1,10 @@
+# cosmic-settings (COSMIC settings application), installed with upstream's justfile.
+version=1.12.0
+fmri=desktop/cosmic/cosmic-settings
+summary="COSMIC settings application"
+url=https://github.com/pop-os/cosmic-settings
+license=GPL-3.0
+classification="Desktop (GNOME)/Window Managers"
+git=https://github.com/pop-os/cosmic-settings.git
+tag=epoch-1.12.0
+build=cargo

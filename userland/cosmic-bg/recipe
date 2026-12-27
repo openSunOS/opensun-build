@@ -1,0 +1,10 @@
+# cosmic-bg (COSMIC background (wallpaper) service), installed with upstream's justfile.
+version=1.12.0
+fmri=desktop/cosmic/cosmic-bg
+summary="COSMIC background (wallpaper) service"
+url=https://github.com/pop-os/cosmic-bg
+license=MPL-2.0
+classification="Desktop (GNOME)/Window Managers"
+git=https://github.com/pop-os/cosmic-bg.git
+tag=epoch-1.12.0
+build=cargo

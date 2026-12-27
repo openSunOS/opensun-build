@@ -1,0 +1,17 @@
+# cosmic-icons: the COSMIC icon theme (scalable SVG).
+version=1.12.0
+fmri=desktop/cosmic/cosmic-icons
+summary="COSMIC icon theme"
+url=https://github.com/pop-os/cosmic-icons
+license=CC-BY-SA-4.0
+classification="Desktop (GNOME)/Theming"
+git=https://github.com/pop-os/cosmic-icons.git
+tag=epoch-1.12.0
+build=custom
+build_custom() {   # what upstream's justfile does, without just
+  local icons=$DESTDIR/usr/share/icons/Cosmic
+  for d in freedesktop extra; do
+    (cd $d && find ./scalable -type f -exec install -Dm0644 {} "$icons/{}" \;)
+  done
+  install -Dm0644 index.theme "$icons/index.theme"
+}
