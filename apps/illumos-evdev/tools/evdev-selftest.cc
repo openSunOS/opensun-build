@@ -6,12 +6,14 @@
 #include <libevdev/libevdev.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/epoll.h>
 #include <unistd.h>
 #include <time.h>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <sys/wait.h>
 
 static int failures = 0;
 #define CHECK(cond, what)                                              \
@@ -97,6 +99,65 @@ int main() {
   CHECK(emit(ui, EV_REL, REL_X, 5) && emit(ui, EV_REL, REL_Y, -3) && emit(ui, EV_SYN, SYN_REPORT, 0) &&
             read(fd, ev, sizeof ev) == 3 * (ssize_t)sizeof(input_event) && ev[0].value == 5 &&
             ev[1].value == -3, "REL_X/REL_Y motion");
+
+  // epoll (libinput's event loop) goes through /dev/poll caching, not poll(2).
+  int ep = epoll_create1(EPOLL_CLOEXEC);
+  epoll_event want{};
+  want.events = EPOLLIN;
+  CHECK(ep >= 0 && epoll_ctl(ep, EPOLL_CTL_ADD, fd, &want) == 0, "epoll_ctl ADD");
+  epoll_event got{};
+  CHECK(epoll_wait(ep, &got, 1, 0) == 0, "epoll: nothing pending");
+  emit(ui, EV_REL, REL_X, 1);
+  emit(ui, EV_SYN, SYN_REPORT, 0);
+  CHECK(epoll_wait(ep, &got, 1, 1000) == 1 && (got.events & EPOLLIN), "epoll: EPOLLIN after event");
+  CHECK(read(fd, ev, sizeof ev) == 2 * (ssize_t)sizeof(input_event), "epoll: read it");
+  CHECK(epoll_wait(ep, &got, 1, 0) == 0, "epoll: drained");
+  emit(ui, EV_REL, REL_X, 1);
+  emit(ui, EV_SYN, SYN_REPORT, 0);
+  CHECK(epoll_wait(ep, &got, 1, 1000) == 1, "epoll: second wakeup");
+  read(fd, ev, sizeof ev);
+  // libinput's layout: a pipe that fires first, then the device; events come
+  // from another process (the bridge).
+  {
+    int ep2 = epoll_create1(EPOLL_CLOEXEC), pp[2];
+    pipe(pp);
+    epoll_event w{};
+    w.events = EPOLLIN;
+    w.data.fd = pp[0];
+    epoll_ctl(ep2, EPOLL_CTL_ADD, pp[0], &w);
+    w.data.fd = fd;
+    epoll_ctl(ep2, EPOLL_CTL_ADD, fd, &w);
+    write(pp[1], "x", 1);
+    epoll_event g[4];
+    int k = epoll_wait(ep2, g, 4, 0);
+    char c;
+    read(pp[0], &c, 1);
+    CHECK(k == 1 && g[0].data.fd == pp[0], "libinput layout: pipe fires first");
+    pid_t child = fork();
+    if (child == 0) {
+      usleep(200000);
+      emit(ui, EV_REL, REL_X, 7);
+      emit(ui, EV_SYN, SYN_REPORT, 0);
+      _exit(0);
+    }
+    pollfd pe2{ep2, POLLIN, 0};
+    CHECK(poll(&pe2, 1, 2000) == 1, "libinput layout: poll(epoll fd) wakes for another process's event");
+    k = epoll_wait(ep2, g, 4, 0);
+    CHECK(k == 1 && g[0].data.fd == fd, "libinput layout: epoll reports the device");
+    waitpid(child, nullptr, 0);
+    read(fd, ev, sizeof ev);
+    close(pp[0]);
+    close(pp[1]);
+    close(ep2);
+  }
+  // libinput hands out its epoll fd; callers poll(2) it (nested).
+  pollfd pe{ep, POLLIN, 0};
+  CHECK(poll(&pe, 1, 0) == 0, "poll(epoll fd): nothing pending");
+  emit(ui, EV_REL, REL_X, 1);
+  emit(ui, EV_SYN, SYN_REPORT, 0);
+  CHECK(poll(&pe, 1, 1000) == 1 && (pe.revents & POLLIN), "poll(epoll fd): POLLIN after event");
+  read(fd, ev, sizeof ev);
+  close(ep);
 
   int fd2 = open(node.c_str(), O_RDONLY | O_NONBLOCK);
   CHECK(fd2 >= 0, "second reader");

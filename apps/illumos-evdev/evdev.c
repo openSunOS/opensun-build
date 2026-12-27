@@ -121,7 +121,15 @@ typedef struct l_event32 {		/* ILP32 */
 #define	EVDEV_QLEN	1024		/* events per reader */
 #define	MINOR_UINPUT	0
 #define	MINOR_EVENT0	1		/* 1..EVDEV_MAXDEV: /dev/input/eventN */
-#define	MINOR_CLONE0	1024		/* clone minors for open instances */
+#define	MINOR_INFO	100		/* /dev/input/evdev-info: capabilities only */
+/*
+ * Each open is a clone minor that keeps the minor it was opened through, so
+ * fstat(2) still tells which node an fd belongs to (libinput checks this
+ * against udev): CLONE_BIT | node minor << 16 | clone id.
+ */
+#define	CLONE_BIT	0x40000000u
+#define	CLONE_MINOR(node, id)	(CLONE_BIT | ((minor_t)(node) << 16) | (minor_t)(id))
+#define	CLONE_ID(m)	((m) & 0xffff)
 #define	MAXCLONES	65536
 
 typedef struct ev {
@@ -161,6 +169,28 @@ typedef struct evdev_dev {
 	list_t		d_readers;
 	struct evdev_open *d_grab;
 } evdev_dev_t;
+
+/*
+ * OpenSun: EVDEV_INFO on /dev/input/evdev-info (world-readable, no events)
+ * describes device N, so unprivileged enumeration (libudev for libinput) can
+ * classify devices whose event nodes only root (seatd) may open, as sysfs
+ * allows on Linux.
+ */
+typedef struct evdev_info {
+	int32_t		index;		/* in: N of /dev/input/eventN */
+	int32_t		active;		/* out: 1 if the device exists */
+	char		name[UINPUT_MAX_NAME];
+	l_input_id_t	id;
+	uint8_t		evbit[NBYTES(EV_MAX)];
+	uint8_t		keybit[NBYTES(KEY_MAX)];
+	uint8_t		relbit[NBYTES(REL_MAX)];
+	uint8_t		absbit[NBYTES(ABS_MAX)];
+	uint8_t		mscbit[NBYTES(MSC_MAX)];
+	uint8_t		swbit[NBYTES(SW_MAX)];
+	uint8_t		ledbit[NBYTES(LED_MAX)];
+	uint8_t		propbit[NBYTES(PROP_MAX)];
+} evdev_info_t;
+#define	EVDEV_INFO_NR	0xf0
 
 typedef enum { O_UINPUT, O_READER } okind_t;
 
@@ -412,6 +442,8 @@ evdev_open(dev_t *devp, int flag, int otyp, cred_t *cr)
 
 	if (otyp != OTYP_CHR)
 		return (EINVAL);
+	if (m == MINOR_INFO)
+		return (0);		/* stateless: no clone */
 	if (m == MINOR_UINPUT) {
 		if (secpolicy_sys_devices(cr) != 0)
 			return (EPERM);
@@ -439,7 +471,7 @@ evdev_open(dev_t *devp, int flag, int otyp, cred_t *cr)
 		return (ENOMEM);
 	}
 	o = ddi_get_soft_state(evdev_opens, id);
-	o->o_minor = MINOR_CLONE0 + id;
+	o->o_minor = CLONE_MINOR(m, id);
 	if (m == MINOR_UINPUT) {
 		o->o_kind = O_UINPUT;
 		o->o_dev = dev_alloc();
@@ -468,9 +500,9 @@ evdev_lookup(dev_t dev)
 {
 	minor_t m = getminor(dev);
 
-	if (m < MINOR_CLONE0)
+	if ((m & CLONE_BIT) == 0)
 		return (NULL);
-	return (ddi_get_soft_state(evdev_opens, m - MINOR_CLONE0));
+	return (ddi_get_soft_state(evdev_opens, CLONE_ID(m)));
 }
 
 static int
@@ -480,10 +512,12 @@ evdev_close(dev_t dev, int flag, int otyp, cred_t *cr)
 	evdev_dev_t *d;
 	id_t id;
 
+	if (getminor(dev) == MINOR_INFO)
+		return (0);
 	if (o == NULL)
 		return (ENXIO);
 	d = o->o_dev;
-	id = o->o_minor - MINOR_CLONE0;
+	id = CLONE_ID(o->o_minor);
 	if (o->o_kind == O_UINPUT) {
 		uinput_destroy(o);
 		mutex_enter(&d->d_lock);
@@ -925,11 +959,53 @@ reader_ioctl(evdev_open_t *o, int cmd, intptr_t arg, int mode, int *rvalp)
 }
 
 static int
+info_ioctl(int cmd, intptr_t arg, int mode)
+{
+	evdev_info_t *in;
+	evdev_dev_t *d;
+	int32_t index;
+	int err = 0;
+
+	if (L_IOC_TYPE(cmd) != 'E' || L_IOC_NR(cmd) != EVDEV_INFO_NR ||
+	    L_IOC_SIZE(cmd) != sizeof (evdev_info_t))
+		return (ENOTTY);
+	if (ddi_copyin((void *)arg, &index, sizeof (index), mode) != 0)
+		return (EFAULT);
+	if (index < 0 || index >= EVDEV_MAXDEV)
+		return (EINVAL);
+	in = kmem_zalloc(sizeof (*in), KM_SLEEP);
+	in->index = index;
+	mutex_enter(&evdev_lock);
+	if ((d = evdev_devs[index]) != NULL) {
+		mutex_enter(&d->d_lock);
+		in->active = 1;
+		bcopy(d->d_name, in->name, sizeof (in->name));
+		in->id = d->d_id;
+		bcopy(d->d_evbit, in->evbit, sizeof (in->evbit));
+		bcopy(d->d_keybit, in->keybit, sizeof (in->keybit));
+		bcopy(d->d_relbit, in->relbit, sizeof (in->relbit));
+		bcopy(d->d_absbit, in->absbit, sizeof (in->absbit));
+		bcopy(d->d_mscbit, in->mscbit, sizeof (in->mscbit));
+		bcopy(d->d_swbit, in->swbit, sizeof (in->swbit));
+		bcopy(d->d_ledbit, in->ledbit, sizeof (in->ledbit));
+		bcopy(d->d_propbit, in->propbit, sizeof (in->propbit));
+		mutex_exit(&d->d_lock);
+	}
+	mutex_exit(&evdev_lock);
+	if (ddi_copyout(in, (void *)arg, sizeof (*in), mode) != 0)
+		err = EFAULT;
+	kmem_free(in, sizeof (*in));
+	return (err);
+}
+
+static int
 evdev_ioctl(dev_t dev, int cmd, intptr_t arg, int mode, cred_t *cr,
     int *rvalp)
 {
 	evdev_open_t *o = evdev_lookup(dev);
 
+	if (getminor(dev) == MINOR_INFO)
+		return (info_ioctl(cmd, arg, mode));
 	if (o == NULL)
 		return (ENXIO);
 	*rvalp = 0;
@@ -951,6 +1027,9 @@ evdev_attach(dev_info_t *dip, ddi_attach_cmd_t cmd)
 	if (ddi_get_instance(dip) != 0)
 		return (DDI_FAILURE);
 	if (ddi_create_minor_node(dip, "uinput", S_IFCHR, MINOR_UINPUT,
+	    DDI_PSEUDO, 0) != DDI_SUCCESS)
+		goto fail;
+	if (ddi_create_minor_node(dip, "evdev-info", S_IFCHR, MINOR_INFO,
 	    DDI_PSEUDO, 0) != DDI_SUCCESS)
 		goto fail;
 	for (i = 0; i < EVDEV_MAXDEV; i++) {

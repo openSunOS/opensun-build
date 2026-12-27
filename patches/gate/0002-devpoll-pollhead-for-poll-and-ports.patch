@@ -1,0 +1,111 @@
+From: OpenSun
+Subject: [PATCH] devpoll: wake poll(2) and event ports waiting on an epoll fd
+
+poll(2) on an epoll (/dev/poll epoll-compat) fd never woke: dppoll() returned
+no pollhead and linked the cache to itself (ps_pc_stack[0] is the child when
+the parent is poll(2), which does not use the pollstate stack). libinput hands
+its epoll fd to callers that poll(2) it, so input stalled. Each pollcache now
+has a pollhead, pc_ph, handed out by dppoll() when nothing is ready; pollwakeup()
+wakes it after the device pollhead is unlocked (as for event ports), holding
+pc_busy so dpclose() waits; dpclose() cleans it.
+
+---
+
+diff --git a/usr/src/uts/common/io/devpoll.c b/usr/src/uts/common/io/devpoll.c
+diff --git a/usr/src/uts/common/io/devpoll.c b/usr/src/uts/common/io/devpoll.c
+index 4ab88191..f3d4a00a 100644
+--- a/usr/src/uts/common/io/devpoll.c
++++ b/usr/src/uts/common/io/devpoll.c
+@@ -1594,6 +1594,14 @@ dppoll(dev_t dev, short events, int anyyet, short *reventsp,
+ 			*reventsp = POLLIN|POLLRDNORM;
+ 		} else {
+ 			*reventsp = 0;
++			/*
++			 * Hand out a pollhead so poll(2) and event ports can
++			 * wait on this handle too: pollwakeup() wakes pc_ph
++			 * whenever an fd in this cache fires.  pcachelink
++			 * alone only covers /dev/poll parents.
++			 */
++			if (!anyyet)
++				*phpp = &pcp->pc_ph;
+ 		}
+ 		pcachelink_assoc(pcp, ps->ps_pc_stack[0]);
+ 		pollstate_exit(pcp);
+@@ -1670,6 +1678,9 @@ dpclose(dev_t dev, int flag, int otyp, cred_t *credp)
+ 		cv_wait(&pcp->pc_busy_cv, &pcp->pc_no_exit);
+ 	mutex_exit(&pcp->pc_no_exit);
+ 
++	/* Detach poll(2)/port watchers of this handle (see dppoll). */
++	pollhead_clean(&pcp->pc_ph);
++
+ 	/* Clean up any pollcache links created via recursive /dev/poll */
+ 	if (pcp->pc_parents != NULL || pcp->pc_children != NULL) {
+ 		/*
+diff --git a/usr/src/uts/common/sys/poll_impl.h b/usr/src/uts/common/sys/poll_impl.h
+index ff277f89..ca77aa46 100644
+--- a/usr/src/uts/common/sys/poll_impl.h
++++ b/usr/src/uts/common/sys/poll_impl.h
+@@ -256,6 +256,7 @@ struct pollcache {
+ 	int		pc_mapstart;	/* where search start, devpoll only */
+ 	pcachelink_t	*pc_parents;	/* linked list of epoll parents */
+ 	pcachelink_t	*pc_children;	/* linked list of epoll children */
++	pollhead_t	pc_ph;		/* poll(2)/ports watching this epoll fd */
+ };
+ 
+ /* pc_flag */
+diff --git a/usr/src/uts/common/syscall/poll.c b/usr/src/uts/common/syscall/poll.c
+index e02b600f..77455d25 100644
+--- a/usr/src/uts/common/syscall/poll.c
++++ b/usr/src/uts/common/syscall/poll.c
+@@ -781,6 +781,13 @@ pollwakeup(pollhead_t *php, short events_arg)
+ 		struct plist *next;
+ 		};
+ 	struct plist *plhead = NULL, *pltail = NULL;
++	/*
++	 * /dev/poll (epoll) caches notified below whose own pollhead, pc_ph,
++	 * has watchers: woken once php is unlocked, like event ports.
++	 */
++#define	POLLWAKE_NESTED	8
++	pollcache_t *nested[POLLWAKE_NESTED];
++	int nnested = 0, i;
+ 
+ retry:
+ 	PH_ENTER(php);
+@@ -853,6 +860,19 @@ retry:
+ 			if (mutex_tryenter(&pcp->pc_lock)) {
+ 				pollnotify(pcp, pdp->pd_fd);
+ 				mutex_exit(&pcp->pc_lock);
++				if (pcp->pc_ph.ph_list != NULL &&
++				    nnested < POLLWAKE_NESTED) {
++					for (i = 0; i < nnested; i++)
++						if (nested[i] == pcp)
++							break;
++					if (i == nnested) {
++						/* keeps dpclose() waiting */
++						mutex_enter(&pcp->pc_no_exit);
++						pcp->pc_busy++;
++						mutex_exit(&pcp->pc_no_exit);
++						nested[nnested++] = pcp;
++					}
++				}
+ 			} else {
+ 				/*
+ 				 * We are here because:
+@@ -912,6 +932,17 @@ retry:
+ 	}
+ 	PH_EXIT(php);
+ 
++	for (i = 0; i < nnested; i++) {
++		pollcache_t *npcp = nested[i];
++
++		pollwakeup(&npcp->pc_ph, POLLIN | POLLRDNORM);
++		mutex_enter(&npcp->pc_no_exit);
++		if (--npcp->pc_busy == 0)
++			cv_signal(&npcp->pc_busy_cv);
++		mutex_exit(&npcp->pc_no_exit);
++	}
++	nnested = 0;
++
+ 	/*
+ 	 * Event ports - Notify threads polling the event port's fd.
+ 	 * This is normally done in port_send_event() where it calls

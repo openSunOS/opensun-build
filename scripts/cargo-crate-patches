@@ -63,9 +63,13 @@ while read -r name ver src; do
   if [[ $src = git+* ]]; then
     url=${src#git+}; url=${url%%\?*}; url=${url%%#*}
     add "$url" "$name" "$out/$id$sub"
-    # Projects often redirect a crates.io name to git in [patch.crates-io];
-    # the config patch below wins over the manifest's.
-    add crates-io "$name" "$out/$id$sub"
+    # Some projects redirect a crates.io name to git in their own
+    # [patch.crates-io] (cosmic-comp: smithay); then the patched copy must
+    # replace that entry too (config patches win over the manifest's). Only
+    # then: a project may also use the crates.io crate of the same name.
+    if awk -v n="$name" '/^\[/ { s = ($0 == "[patch.crates-io]") } s && $1 == n { f = 1 } END { exit !f }' Cargo.toml; then
+      add crates-io "$name" "$out/$id$sub"
+    fi
   else
     add crates-io "$name" "$out/$id"
   fi
