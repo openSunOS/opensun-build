@@ -8,3 +8,5 @@ classification="Desktop (GNOME)/Window Managers"
 git=https://github.com/pop-os/cosmic-bg.git
 tag=epoch-1.12.0
 build=cargo
+# Default wallpaper lives in the branding package.
+actions='depend fmri=pkg:/release/name type=require'

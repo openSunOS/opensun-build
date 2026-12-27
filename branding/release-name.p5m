@@ -20,3 +20,7 @@ dir  path=usr/share owner=root group=sys mode=0755
 dir  path=usr/share/opensun owner=root group=bin mode=0755
 dir  path=usr/share/opensun/fastfetch owner=root group=bin mode=0755
 file usr/share/opensun/fastfetch/sun.txt path=usr/share/opensun/fastfetch/sun.txt owner=root group=bin mode=0444
+dir  path=usr/share/backgrounds owner=root group=bin mode=0755
+dir  path=usr/share/backgrounds/opensun owner=root group=bin mode=0755
+file usr/share/backgrounds/opensun/magnificent-outburst.jpg path=usr/share/backgrounds/opensun/magnificent-outburst.jpg owner=root group=bin mode=0444
+file usr/share/backgrounds/opensun/CREDITS path=usr/share/backgrounds/opensun/CREDITS owner=root group=bin mode=0444

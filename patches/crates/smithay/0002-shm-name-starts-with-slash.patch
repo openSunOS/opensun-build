@@ -1,0 +1,19 @@
+POSIX leaves shm_open names without a leading slash implementation-defined;
+illumos rejects them with EINVAL, so the keymap file could not be created
+("Error when creating sealed keymap file: Invalid argument") and clients got
+no keymap. Prefix the name with '/' when it lacks one.
+
+--- a/src/utils/sealed_file.rs
++++ b/src/utils/sealed_file.rs
+@@ -66,7 +66,11 @@
+         let mut n = 0;
+         let (shm_name, mut file) = loop {
+-            let mut shm_name = name.to_bytes().to_owned();
++            let mut shm_name = Vec::new();
++            if name.to_bytes().first() != Some(&b'/') {
++                shm_name.push(b'/');
++            }
++            shm_name.extend_from_slice(name.to_bytes());
+             shm_name.push(b'-');
+             shm_name.extend((0..7).map(|_| rng.sample(Alphanumeric)));
+             let fd = shm::open(

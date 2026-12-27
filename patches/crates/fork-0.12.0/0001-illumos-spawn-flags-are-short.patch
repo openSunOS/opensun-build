@@ -1,0 +1,14 @@
+illumos libc types POSIX_SPAWN_* as c_short; widen them (the caller narrows
+back to c_short for posix_spawnattr_setflags).
+
+--- a/src/group_guard/anchor/spawn.rs
++++ b/src/group_guard/anchor/spawn.rs
+@@ -104,5 +104,7 @@
+ #[cfg(not(target_vendor = "apple"))]
+ const fn spawn_flags() -> libc::c_int {
+-    libc::POSIX_SPAWN_SETPGROUP | libc::POSIX_SPAWN_SETSIGDEF | libc::POSIX_SPAWN_SETSIGMASK
++    (libc::POSIX_SPAWN_SETPGROUP as libc::c_int)
++        | (libc::POSIX_SPAWN_SETSIGDEF as libc::c_int)
++        | (libc::POSIX_SPAWN_SETSIGMASK as libc::c_int)
+ }
+ 

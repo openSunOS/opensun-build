@@ -1,0 +1,15 @@
+ddc-i2c is a dependency only on Linux (and Windows), but build.rs enabled the
+i2c backend for every Unix: on illumos/BSD the crate referenced a missing
+crate. Enable it only where Cargo.toml pulls ddc-i2c in.
+
+--- a/build.rs
++++ b/build.rs
+@@ -14,7 +14,7 @@
+ 		if feature_enabled("ddc-macos") {
+ 			emit_feature("has-ddc-macos");
+ 		}
+-	} else if var("CARGO_CFG_UNIX").is_ok() {
++	} else if var("CARGO_CFG_TARGET_OS") == Ok("linux".into()) {
+ 		if feature_enabled("ddc-i2c") {
+ 			emit_feature("has-ddc-i2c");
+ 		}

@@ -1,0 +1,51 @@
+OpenSun default wallpaper: NASA/SDO 'Magnificent Outburst' (branding package).
+
+diff --git a/config/src/lib.rs b/config/src/lib.rs
+index 5f6df25..1eacdfd 100644
+--- a/config/src/lib.rs
++++ b/config/src/lib.rs
+@@ -268,7 +268,7 @@ impl Entry {
+         Self {
+             output: String::from("all"),
+             source: Source::Path(PathBuf::from(
+-                "/usr/share/backgrounds/cosmic/system76-cosmic-dark.png",
++                "/usr/share/backgrounds/opensun/magnificent-outburst.jpg",
+             )),
+             filter_by_theme: true,
+             rotation_frequency: 3600,
+diff --git a/data/dark/v1/all b/data/dark/v1/all
+index 7b41d4c..24f90fa 100644
+--- a/data/dark/v1/all
++++ b/data/dark/v1/all
+@@ -1,6 +1,6 @@
+ (
+     output: "all",
+-    source: Path("/usr/share/backgrounds/cosmic/system76-cosmic-dark.png"),
++    source: Path("/usr/share/backgrounds/opensun/magnificent-outburst.jpg"),
+     filter_by_theme: false,
+     rotation_frequency: 3600,
+     transition_duration: 500,
+diff --git a/data/light/v1/all b/data/light/v1/all
+index 6f7c26f..24f90fa 100644
+--- a/data/light/v1/all
++++ b/data/light/v1/all
+@@ -1,6 +1,6 @@
+ (
+     output: "all",
+-    source: Path("/usr/share/backgrounds/cosmic/system76-cosmic-light.png"),
++    source: Path("/usr/share/backgrounds/opensun/magnificent-outburst.jpg"),
+     filter_by_theme: false,
+     rotation_frequency: 3600,
+     transition_duration: 500,
+diff --git a/data/v1/all b/data/v1/all
+index cdff105..2ff00bd 100644
+--- a/data/v1/all
++++ b/data/v1/all
+@@ -1,6 +1,6 @@
+ (
+     output: "all",
+-    source: Path("/usr/share/backgrounds/cosmic/system76-cosmic-dark.png"),
++    source: Path("/usr/share/backgrounds/opensun/magnificent-outburst.jpg"),
+     filter_by_theme: #true,
+     rotation_frequency: 3600,
+     transition_duration: 500,

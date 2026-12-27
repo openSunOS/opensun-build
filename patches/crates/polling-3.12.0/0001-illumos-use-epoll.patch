@@ -1,0 +1,27 @@
+Use epoll instead of event ports on illumos.
+
+Wayland servers and libinput hand out epoll fds, which the event loop then
+watches. illumos implements epoll-in-epoll (recursive /dev/poll with
+pollcache links), but an event port or poll(2) watching an epoll fd loses
+wakeups: cosmic-comp stopped answering clients after a few seconds. epoll,
+eventfd and timerfd are all native on illumos (rustix supports them), and
+epoll offers level and edge modes natively, so calloop no longer has to
+emulate level triggering.
+
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -83,13 +83,13 @@
+     } else if #[cfg(any(
+         target_os = "linux",
+         target_os = "android",
++        target_os = "illumos",
+         target_os = "redox"
+     ))] {
+         mod epoll;
+         use epoll as sys;
+     } else if #[cfg(any(
+-        target_os = "illumos",
+         target_os = "solaris",
+     ))] {
+         mod port;
+         use port as sys;

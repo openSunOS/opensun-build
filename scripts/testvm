@@ -66,8 +66,11 @@ type_text() {
 shot() {
   local name="${1:-screen}"
   MON_WAIT=1 mon "screendump $PWD/$dir/$name.ppm" >/dev/null
-  magick "$dir/$name.ppm" -resize 200% -colorspace gray "$dir/$name.png" && rm -f "$dir/$name.ppm"
-  tesseract "$dir/$name.png" "$dir/$name" >/dev/null 2>&1 || true
+  # Keep the screenshot in colour; OCR reads a scaled grey copy.
+  magick "$dir/$name.ppm" "$dir/$name.png" &&
+    magick "$dir/$name.ppm" -resize 200% -colorspace gray "$dir/$name.ocr.png" && rm -f "$dir/$name.ppm"
+  tesseract "$dir/$name.ocr.png" "$dir/$name" >/dev/null 2>&1 || true
+  rm -f "$dir/$name.ocr.png"
   cat "$dir/$name.txt"
 }
 

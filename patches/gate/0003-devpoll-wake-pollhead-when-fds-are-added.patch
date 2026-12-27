@@ -1,0 +1,30 @@
+From: OpenSun
+Subject: [PATCH] devpoll: wake poll(2) and event ports when fds are added
+
+Patch 0002 lets poll(2) and event ports wait on an epoll fd through the
+cache's pollhead, pc_ph. They only rescan the cache when it is woken, and
+an fd that is already readable when epoll_ctl(ADD) caches it sends no
+wakeup: a Wayland compositor accepts a client whose first request is
+already queued, adds it to its epoll set, and never hears of it again
+(cosmic-comp stopped answering clients). Wake pc_ph whenever fds are
+added, as dpwrite() already does for /dev/poll waiters and parents.
+
+---
+
+--- a/usr/src/uts/common/io/devpoll.c
++++ b/usr/src/uts/common/io/devpoll.c
+@@ -1090,6 +1090,14 @@
+ 		pcache_wake_parents(pcp);
+ 	}
+ 	pollstate_exit(pcp);
++	/*
++	 * poll(2) and event ports watching this handle (pc_ph, see dppoll)
++	 * only learn of an fd through a wakeup.  An fd that is already ready
++	 * when it is added never sends one, so wake them here: they rescan
++	 * the cache.  The write holds the file, so dpclose() cannot run.
++	 */
++	if (fds_added)
++		pollwakeup(&pcp->pc_ph, POLLIN | POLLRDNORM);
+ 	mutex_enter(&dpep->dpe_lock);
+ bypass:
+ 	dpep->dpe_flag &= ~DP_WRITER_PRESENT;

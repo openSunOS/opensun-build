@@ -49,7 +49,7 @@ index ff277f89..ca77aa46 100644
  	int		pc_mapstart;	/* where search start, devpoll only */
  	pcachelink_t	*pc_parents;	/* linked list of epoll parents */
  	pcachelink_t	*pc_children;	/* linked list of epoll children */
-+	pollhead_t	pc_ph;		/* poll(2)/ports watching this epoll fd */
++	pollhead_t	pc_ph;		/* poll(2), ports on this epoll fd */
  };
  
  /* pc_flag */
