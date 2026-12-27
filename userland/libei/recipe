@@ -1,0 +1,13 @@
+# libei: emulated input protocol library (needed by cosmic-comp, Xwayland, mutter).
+version=1.6.0
+fmri=library/libei
+summary="libei emulated input library (libei, libeis, liboeffis)"
+url=https://gitlab.freedesktop.org/libinput/libei
+license=MIT
+classification=System/Libraries
+git=https://gitlab.freedesktop.org/libinput/libei.git
+tag=1.6.0
+build=meson
+# illumos: CMSG_* and msg_control need X/Open mode; sockets need libsocket/libxnet.
+meson_opts="-Dtests=disabled -Ddocumentation=[] -Dliboeffis=disabled -Dc_args=['-D_XOPEN_SOURCE=600','-D__EXTENSIONS__','-I/usr/lib/opensun/include'] -Dc_link_args=['-lsocket','-lxnet','-Wl,-R/usr/lib/opensun/lib/amd64']"
+check=0

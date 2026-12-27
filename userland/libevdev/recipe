@@ -1,0 +1,15 @@
+# libevdev: evdev device wrapper and event-code name tables (libinput, libei).
+# illumos has no evdev driver yet: the code tables work now; device calls
+# need the OpenSun input backend (docs/wayland-plan.md, phase 3).
+version=1.14.0
+fmri=library/opensun/libevdev
+prefix=/usr/lib/opensun
+summary="libevdev event device library (event code tables; illumos input backend pending)"
+url=https://gitlab.freedesktop.org/libevdev/libevdev
+license=MIT
+classification=System/Libraries
+git=https://gitlab.freedesktop.org/libevdev/libevdev.git
+tag=libevdev-1.14.0
+build=meson
+meson_opts="-Dtests=disabled -Ddocumentation=disabled -Dc_args=-D__EXTENSIONS__"
+check=0
