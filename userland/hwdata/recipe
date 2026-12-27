@@ -1,0 +1,18 @@
+# hwdata: hardware identification tables (PNP monitor vendors, USB, ...).
+# pci.ids and usb.ids stay with OI's system/data/hardware-registry.
+version=0.414
+fmri=system/data/hwdata
+summary="Hardware identification and configuration data (pnp.ids, usb.ids, ...)"
+url=https://github.com/vcrhonek/hwdata
+license=GPL-2.0-or-later
+classification="System/Data"
+git=https://github.com/vcrhonek/hwdata.git
+tag=v0.414
+build=custom
+drop="usr/share/hwdata/pci.ids usr/share/hwdata/usb.ids usr/lib/modprobe.d usr/lib/modprobe.d/*"
+build_custom() {
+  ./configure --prefix=/usr --datadir=/usr/share --libdir=/usr/lib > ../configure.log 2>&1 || { tail ../configure.log; return 1; }
+  gmake install DESTDIR="$DESTDIR" > ../install.log 2>&1 || { tail ../install.log; return 1; }
+}
+# Match OI's system/data/hardware-registry, which owns the same directory.
+transforms='<transform dir path=usr/share/hwdata$ -> set group sys>'

@@ -1,0 +1,58 @@
+diff --git a/src/ioctl.rs b/src/ioctl.rs
+index e376122..9facd49 100644
+--- a/src/ioctl.rs
++++ b/src/ioctl.rs
+@@ -3,10 +3,20 @@ use std::{ffi::c_uint, io, os::unix::io::BorrowedFd};
+ use drm_sys::*;
+ use rustix::ioctl::{ioctl, opcode, Getter, NoArg, Opcode, Setter, Updater};
+ 
++/// illumos drm (gfx-drm) uses the Linux ioctl encoding, not illumos's own
++/// `<sys/ioccom.h>` one: dir(2 bits) | size(14) | type(8) | nr(8).
++#[cfg(target_os = "illumos")]
++const fn drm_ioc(dir: u32, ty: u32, nr: u32, size: usize) -> Opcode {
++    ((dir << 30) | (((size as u32) & 0x3fff) << 16) | ((ty & 0xff) << 8) | (nr & 0xff)) as Opcode
++}
++
+ macro_rules! ioctl_readwrite {
+     ($name:ident, $ioty:expr, $nr:expr, $ty:ty) => {
+         pub unsafe fn $name(fd: BorrowedFd, data: &mut $ty) -> io::Result<()> {
++            #[cfg(not(target_os = "illumos"))]
+             const OPCODE: Opcode = opcode::read_write::<$ty>($ioty, $nr);
++            #[cfg(target_os = "illumos")]
++            const OPCODE: Opcode = drm_ioc(3, $ioty as u32, $nr as u32, core::mem::size_of::<$ty>());
+             Ok(ioctl(fd, Updater::<OPCODE, $ty>::new(data))?)
+         }
+     };
+@@ -15,7 +25,10 @@ macro_rules! ioctl_readwrite {
+ macro_rules! ioctl_read {
+     ($name:ident, $ioty:expr, $nr:expr, $ty:ty) => {
+         pub unsafe fn $name(fd: BorrowedFd) -> io::Result<$ty> {
++            #[cfg(not(target_os = "illumos"))]
+             const OPCODE: Opcode = opcode::read::<$ty>($ioty, $nr);
++            #[cfg(target_os = "illumos")]
++            const OPCODE: Opcode = drm_ioc(2, $ioty as u32, $nr as u32, core::mem::size_of::<$ty>());
+             Ok(ioctl(fd, Getter::<OPCODE, $ty>::new())?)
+         }
+     };
+@@ -24,7 +37,10 @@ macro_rules! ioctl_read {
+ macro_rules! ioctl_write_ptr {
+     ($name:ident, $ioty:expr, $nr:expr, $ty:ty) => {
+         pub unsafe fn $name(fd: BorrowedFd, data: &$ty) -> io::Result<()> {
++            #[cfg(not(target_os = "illumos"))]
+             const OPCODE: Opcode = opcode::write::<$ty>($ioty, $nr);
++            #[cfg(target_os = "illumos")]
++            const OPCODE: Opcode = drm_ioc(1, $ioty as u32, $nr as u32, core::mem::size_of::<$ty>());
+             Ok(ioctl(fd, Setter::<OPCODE, $ty>::new(*data))?)
+         }
+     };
+@@ -33,7 +49,10 @@ macro_rules! ioctl_write_ptr {
+ macro_rules! ioctl_none {
+     ($name:ident, $ioty:expr, $nr:expr) => {
+         pub unsafe fn $name(fd: BorrowedFd) -> io::Result<()> {
++            #[cfg(not(target_os = "illumos"))]
+             const OPCODE: Opcode = opcode::none($ioty, $nr);
++            #[cfg(target_os = "illumos")]
++            const OPCODE: Opcode = drm_ioc(0, $ioty as u32, $nr as u32, 0);
+             Ok(ioctl(fd, NoArg::<OPCODE>::new())?)
+         }
+     };

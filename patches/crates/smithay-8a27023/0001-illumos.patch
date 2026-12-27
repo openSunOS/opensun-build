@@ -1,0 +1,60 @@
+diff --git a/src/backend/vulkan/mod.rs b/src/backend/vulkan/mod.rs
+index 2885768..7a0aaa2 100644
+--- a/src/backend/vulkan/mod.rs
++++ b/src/backend/vulkan/mod.rs
+@@ -483,7 +483,10 @@ impl PhysicalDevice {
+         let node = Some(properties_drm)
+             .filter(|props| props.has_primary == vk::TRUE)
+             .and_then(|props| {
+-                DrmNode::from_dev_id(libc::makedev(props.primary_major as _, props.primary_minor as _)).ok()
++                {
++                    #[allow(unused_unsafe)] // makedev is an extern fn on illumos
++                    DrmNode::from_dev_id(unsafe { libc::makedev(props.primary_major as _, props.primary_minor as _) }).ok()
++                }
+             });
+ 
+         Ok(node)
+@@ -501,7 +504,10 @@ impl PhysicalDevice {
+         let node = Some(properties_drm)
+             .filter(|props| props.has_render == vk::TRUE)
+             .and_then(|props| {
+-                DrmNode::from_dev_id(libc::makedev(props.render_major as _, props.render_minor as _)).ok()
++                {
++                    #[allow(unused_unsafe)] // makedev is an extern fn on illumos
++                    DrmNode::from_dev_id(unsafe { libc::makedev(props.render_major as _, props.render_minor as _) }).ok()
++                }
+             });
+ 
+         Ok(node)
+diff --git a/src/utils/sealed_file.rs b/src/utils/sealed_file.rs
+index 2fc478f..1a6f8c1 100644
+--- a/src/utils/sealed_file.rs
++++ b/src/utils/sealed_file.rs
+@@ -53,7 +53,7 @@ impl SealedFile {
+     /// Create a `[SealedFile]` with the given binary data.
+     #[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "android")))]
+     pub fn with_data(name: &CStr, data: &[u8]) -> Result<Self, std::io::Error> {
+-        use rand::{Rng, distr::Alphanumeric};
++        use rand::{RngExt, distr::Alphanumeric}; // rand 0.10: sample() is on RngExt
+         use rustix::{
+             io::Errno,
+             shm::{self, Mode},
+diff --git a/src/wayland/shm/pool.rs b/src/wayland/shm/pool.rs
+index b52e731..70e3ffc 100644
+--- a/src/wayland/shm/pool.rs
++++ b/src/wayland/shm/pool.rs
+@@ -362,7 +362,13 @@ unsafe fn siginfo_si_addr(info: *mut libc::siginfo_t) -> *mut libc::c_void {
+     unsafe { (*(info as *const siginfo_t)).si_addr }
+ }
+ 
+-#[cfg(not(any(target_os = "linux", target_os = "android")))]
++#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "illumos")))]
+ unsafe fn siginfo_si_addr(info: *mut libc::siginfo_t) -> *mut libc::c_void {
+     unsafe { (*info).si_addr as _ }
+ }
++
++// The libc crate exposes si_addr as a method on illumos (it sits in a union).
++#[cfg(target_os = "illumos")]
++unsafe fn siginfo_si_addr(info: *mut libc::siginfo_t) -> *mut libc::c_void {
++    unsafe { (*info).si_addr() as _ }
++}

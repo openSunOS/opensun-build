@@ -1,0 +1,20 @@
+# cosmic-comp: the COSMIC Wayland compositor (System76), on smithay.
+# No systemd/logind on illumos: built without default features; seats come
+# from seatd (libseat), devices from libudev-opensun, input from libinput.
+version=1.12.0
+fmri=desktop/cosmic/cosmic-comp
+summary="COSMIC Wayland compositor"
+url=https://github.com/pop-os/cosmic-comp
+license=GPL-3.0-only
+classification="Desktop (GNOME)/Window Managers"
+git=https://github.com/pop-os/cosmic-comp.git
+tag=epoch-1.12.0
+build=cargo
+cargo_opts="--no-default-features"
+build_install() {
+  install -Dm0755 "$CARGO_TARGET_DIR/release/cosmic-comp" "$DESTDIR/usr/bin/cosmic-comp"
+  install -Dm0644 data/keybindings.ron \
+    "$DESTDIR/usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults"
+  install -Dm0644 data/tiling-exceptions.ron \
+    "$DESTDIR/usr/share/cosmic/com.system76.CosmicSettings.WindowRules/v1/tiling_exception_defaults"
+}

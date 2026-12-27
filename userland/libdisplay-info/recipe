@@ -1,0 +1,14 @@
+# libdisplay-info: EDID/DisplayID parser (monitor names, modes, HDR info).
+# Used by cosmic-comp (via smithay) and wlroots. 0.3.x: libdisplay-info-sys
+# accepts < 0.4.
+version=0.3.0
+fmri=library/libdisplay-info
+summary="EDID and DisplayID parsing library"
+url=https://gitlab.freedesktop.org/emersion/libdisplay-info
+license=MIT
+classification=System/Libraries
+git=https://gitlab.freedesktop.org/emersion/libdisplay-info.git
+tag=0.3.0
+build=meson
+meson_opts="-Dc_args=['-D__EXTENSIONS__']"
+check=1

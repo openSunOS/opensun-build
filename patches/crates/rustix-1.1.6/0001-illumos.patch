@@ -1,0 +1,88 @@
+diff --git a/src/backend/libc/net/send_recv.rs b/src/backend/libc/net/send_recv.rs
+index 4b67f2c..28adf0c 100644
+--- a/src/backend/libc/net/send_recv.rs
++++ b/src/backend/libc/net/send_recv.rs
+@@ -71,7 +71,7 @@ bitflags! {
+         /// `MSG_CMSG_CLOEXEC`
+         #[cfg(not(any(
+             apple,
+-            solarish,
++            target_os = "solaris", // illumos has MSG_CMSG_CLOEXEC
+             windows,
+             target_os = "aix",
+             target_os = "espidf",
+diff --git a/src/ioctl/illumos.rs b/src/ioctl/illumos.rs
+new file mode 100644
+index 0000000..c9149b3
+--- /dev/null
++++ b/src/ioctl/illumos.rs
+@@ -0,0 +1,28 @@
++//! illumos ioctl opcode encoding, from `<sys/ioccom.h>`.
++//!
++//! Like BSD, but the parameter size field is 8 bits (`IOCPARM_MASK` 0xff)
++//! and the opcode type is a signed `int`. Drivers that use Linux encoding
++//! (illumos drm does) compute their own opcodes.
++
++use super::{Direction, Opcode};
++
++pub(super) const fn compose_opcode(
++    dir: Direction,
++    group: Opcode,
++    num: Opcode,
++    size: Opcode,
++) -> Opcode {
++    let dir: u32 = match dir {
++        Direction::None => IOC_VOID,
++        Direction::Read => IOC_OUT,
++        Direction::Write => IOC_IN,
++        Direction::ReadWrite => IOC_IN | IOC_OUT,
++    };
++
++    (dir | (num as u32) | ((group as u32) << 8) | (((size as u32) & IOCPARM_MASK) << 16)) as Opcode
++}
++
++const IOC_VOID: u32 = 0x2000_0000;
++const IOC_OUT: u32 = 0x4000_0000;
++const IOC_IN: u32 = 0x8000_0000;
++const IOCPARM_MASK: u32 = 0xff;
+diff --git a/src/ioctl/mod.rs b/src/ioctl/mod.rs
+index 70c6905..5d69e32 100644
+--- a/src/ioctl/mod.rs
++++ b/src/ioctl/mod.rs
+@@ -18,7 +18,7 @@ use crate::fd::{AsFd, BorrowedFd};
+ use crate::ffi as c;
+ use crate::io::Result;
+ 
+-#[cfg(any(linux_kernel, bsd, target_os = "redox"))]
++#[cfg(any(linux_kernel, bsd, target_os = "illumos", target_os = "redox"))]
+ use core::mem;
+ 
+ pub use patterns::*;
+@@ -31,12 +31,18 @@ mod linux;
+ #[cfg(bsd)]
+ mod bsd;
+ 
++#[cfg(target_os = "illumos")]
++mod illumos;
++
+ #[cfg(any(linux_kernel, target_os = "redox"))]
+ use linux as platform;
+ 
+ #[cfg(bsd)]
+ use bsd as platform;
+ 
++#[cfg(target_os = "illumos")]
++use illumos as platform;
++
+ /// Perform an `ioctl` call.
+ ///
+ /// `ioctl` was originally intended to act as a way of modifying the behavior
+@@ -198,7 +204,7 @@ pub unsafe trait Ioctl {
+ ///
+ /// If you're writing a driver and defining your own ioctl numbers, it's
+ /// recommended to use these functions to compute them.
+-#[cfg(any(linux_kernel, bsd, target_os = "redox"))]
++#[cfg(any(linux_kernel, bsd, target_os = "illumos", target_os = "redox"))]
+ pub mod opcode {
+     use super::*;
+ 

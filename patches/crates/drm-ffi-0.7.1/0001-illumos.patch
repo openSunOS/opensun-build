@@ -1,0 +1,65 @@
+diff --git a/src/ioctl.rs b/src/ioctl.rs
+index 0f46801..e583d47 100644
+--- a/src/ioctl.rs
++++ b/src/ioctl.rs
+@@ -1,14 +1,24 @@
+ use std::{ffi::c_uint, io, os::unix::io::BorrowedFd};
+ 
+ use drm_sys::*;
+-use rustix::ioctl::{
+-    ioctl, Getter, NoArg, NoneOpcode, ReadOpcode, ReadWriteOpcode, Setter, Updater, WriteOpcode,
+-};
++use rustix::ioctl::{ioctl, Getter, NoArg, Setter, Updater};
++#[cfg(not(target_os = "illumos"))]
++use rustix::ioctl::{NoneOpcode, ReadOpcode, ReadWriteOpcode, WriteOpcode};
++
++/// illumos drm (gfx-drm) uses the Linux ioctl encoding, not illumos's own
++/// `<sys/ioccom.h>` one: dir(2 bits) | size(14) | type(8) | nr(8).
++#[cfg(target_os = "illumos")]
++const fn drm_ioc(dir: u32, ty: u32, nr: u32, size: usize) -> rustix::ioctl::RawOpcode {
++    ((dir << 30) | (((size as u32) & 0x3fff) << 16) | ((ty & 0xff) << 8) | (nr & 0xff)) as rustix::ioctl::RawOpcode
++}
+ 
+ macro_rules! ioctl_readwrite {
+     ($name:ident, $ioty:expr, $nr:expr, $ty:ty) => {
+         pub unsafe fn $name(fd: BorrowedFd, data: &mut $ty) -> io::Result<()> {
++            #[cfg(not(target_os = "illumos"))]
+             type Opcode = ReadWriteOpcode<$ioty, $nr, $ty>;
++            #[cfg(target_os = "illumos")]
++            type Opcode = rustix::ioctl::BadOpcode<{ drm_ioc(3, $ioty as u32, $nr as u32, core::mem::size_of::<$ty>()) }>;
+             Ok(ioctl(fd, Updater::<Opcode, $ty>::new(data))?)
+         }
+     };
+@@ -17,7 +27,10 @@ macro_rules! ioctl_readwrite {
+ macro_rules! ioctl_read {
+     ($name:ident, $ioty:expr, $nr:expr, $ty:ty) => {
+         pub unsafe fn $name(fd: BorrowedFd) -> io::Result<$ty> {
++            #[cfg(not(target_os = "illumos"))]
+             type Opcode = ReadOpcode<$ioty, $nr, $ty>;
++            #[cfg(target_os = "illumos")]
++            type Opcode = rustix::ioctl::BadOpcode<{ drm_ioc(2, $ioty as u32, $nr as u32, core::mem::size_of::<$ty>()) }>;
+             Ok(ioctl(fd, Getter::<Opcode, $ty>::new())?)
+         }
+     };
+@@ -26,7 +39,10 @@ macro_rules! ioctl_read {
+ macro_rules! ioctl_write_ptr {
+     ($name:ident, $ioty:expr, $nr:expr, $ty:ty) => {
+         pub unsafe fn $name(fd: BorrowedFd, data: &$ty) -> io::Result<()> {
++            #[cfg(not(target_os = "illumos"))]
+             type Opcode = WriteOpcode<$ioty, $nr, $ty>;
++            #[cfg(target_os = "illumos")]
++            type Opcode = rustix::ioctl::BadOpcode<{ drm_ioc(1, $ioty as u32, $nr as u32, core::mem::size_of::<$ty>()) }>;
+             Ok(ioctl(fd, Setter::<Opcode, $ty>::new(*data))?)
+         }
+     };
+@@ -35,7 +51,10 @@ macro_rules! ioctl_write_ptr {
+ macro_rules! ioctl_none {
+     ($name:ident, $ioty:expr, $nr:expr) => {
+         pub unsafe fn $name(fd: BorrowedFd) -> io::Result<()> {
++            #[cfg(not(target_os = "illumos"))]
+             type Opcode = NoneOpcode<$ioty, $nr, ()>;
++            #[cfg(target_os = "illumos")]
++            type Opcode = rustix::ioctl::BadOpcode<{ drm_ioc(0, $ioty as u32, $nr as u32, 0) }>;
+             Ok(ioctl(fd, NoArg::<Opcode>::new())?)
+         }
+     };

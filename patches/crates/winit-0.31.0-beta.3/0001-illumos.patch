@@ -1,0 +1,17 @@
+diff --git a/src/platform_impl/linux/mod.rs b/src/platform_impl/linux/mod.rs
+index 79a8a86..b1a5344 100644
+--- a/src/platform_impl/linux/mod.rs
++++ b/src/platform_impl/linux/mod.rs
+@@ -230,6 +230,12 @@ fn is_main_thread() -> bool {
+     unsafe { pthread_main_np() == 1 }
+ }
+ 
++#[cfg(target_os = "illumos")]
++fn is_main_thread() -> bool {
++    // illumos numbers threads per process; the initial thread is always 1.
++    unsafe { libc::pthread_self() == 1 }
++}
++
+ #[cfg(target_os = "netbsd")]
+ fn is_main_thread() -> bool {
+     std::thread::current().name() == Some("main")

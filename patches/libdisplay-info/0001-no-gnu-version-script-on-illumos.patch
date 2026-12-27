@@ -1,0 +1,15 @@
+diff --git a/meson.build b/meson.build
+index 4012669..8aa0992 100644
+--- a/meson.build
++++ b/meson.build
+@@ -52,6 +52,10 @@ add_project_arguments(cc.get_supported_arguments([
+ 
+ symbols_file = 'libdisplay-info.map'
+ symbols_flag = '-Wl,--version-script,@0@'.format(meson.current_source_dir() / symbols_file)
++if host_machine.system() == 'sunos'
++	# illumos ld has its own mapfile syntax, not GNU version scripts.
++	symbols_flag = []
++endif
+ 
+ di_lib = library(
+ 	'display-info',
