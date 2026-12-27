@@ -86,6 +86,9 @@ case "\$build" in
     # Rust: crates.io/git crates with OpenSun illumos patches (patches/crates),
     # no fat LTO (RAM); one target dir shared by all Rust packages, so common
     # crates (libcosmic, iced, smithay) build once.
+    # Build scripts that link libclang directly (bindgen without "runtime") need it
+    # at run time; set it for the build only, so no runpath lands in packages.
+    export LD_LIBRARY_PATH=/usr/clang/21/lib
     export LIBCLANG_PATH=/usr/clang/21/lib CARGO_BUILD_JOBS=\$jobs CARGO_TARGET_DIR=$gw/cargo-target PATH=\$PATH:/usr/local/bin
     export RUSTFLAGS="-C link-arg=-Wl,-R/usr/lib/opensun/lib/amd64 -L /usr/lib/opensun/lib/amd64"
     export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16

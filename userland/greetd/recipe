@@ -1,0 +1,11 @@
+# greetd: minimal login manager daemon; cosmic-greeter runs as its greeter.
+version=0.10.3
+fmri=system/opensun/greetd
+summary="greetd login manager daemon"
+url=https://git.sr.ht/~kennylevinsen/greetd
+license=GPL-3.0
+classification="System/Security"
+git=https://git.sr.ht/~kennylevinsen/greetd
+tag=0.10.3
+build=cargo
+cargo_bins="greetd agreety"

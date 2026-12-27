@@ -1,0 +1,200 @@
+Solaris/illumos PAM shares Linux-PAM's API but not its values: return codes,
+credential flags and some item types differ (illumos PAM_ESTABLISH_CRED is
+Linux's DELETE value). Use illumos values on illumos; flags go through
+PamFlag::bits() because illumos flags share values.
+
+diff --color -ru a/src/types.rs b/src/types.rs
+--- a/src/types.rs	2026-12-27 04:12:40.364130374 -0500
++++ b/src/types.rs	2026-12-27 04:13:02.452535950 -0500
+@@ -99,6 +99,7 @@
+ }
+ 
+ /// The Linux-PAM return values
++#[cfg(not(target_os = "illumos"))]
+ #[derive(Clone, Copy, Debug, PartialEq)]
+ pub enum PamReturnCode {
+     /// Successful function return
+@@ -209,6 +210,7 @@
+     }
+ }
+ 
++#[cfg(not(target_os = "illumos"))]
+ impl From<i32> for PamReturnCode {
+     fn from(status: i32) -> PamReturnCode {
+         match status {
+@@ -295,6 +297,7 @@
+ /// These defines are used by `pam_set_item()` `and pam_get_item()`.
+ /// Please check the spec which are allowed for use by applications
+ /// and which are only allowed for use by modules.
++#[cfg(not(target_os = "illumos"))]
+ #[derive(Clone, Copy, Debug, PartialEq)]
+ pub enum PamItemType {
+     /// The service name
+@@ -369,3 +372,125 @@
+         }
+     }
+ }
++
++// illumos (Solaris PAM) uses the same API as Linux-PAM but different values
++// for return codes, flags and some item types (<security/pam_appl.h>).
++
++/// The illumos PAM return values. Linux-only codes get values PAM never
++/// returns here.
++#[cfg(target_os = "illumos")]
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub enum PamReturnCode {
++    SUCCESS = 0,
++    OPEN_ERR = 1,
++    SYMBOL_ERR = 2,
++    SERVICE_ERR = 3,
++    SYSTEM_ERR = 4,
++    BUF_ERR = 5,
++    CONV_ERR = 6,
++    PERM_DENIED = 7,
++    MAXTRIES = 8,
++    AUTH_ERR = 9,
++    NEW_AUTHTOK_REQD = 10,
++    CRED_INSUFFICIENT = 11,
++    AUTHINFO_UNAVAIL = 12,
++    USER_UNKNOWN = 13,
++    CRED_UNAVAIL = 14,
++    CRED_EXPIRED = 15,
++    CRED_ERR = 16,
++    ACCT_EXPIRED = 17,
++    AUTHTOK_EXPIRED = 18,
++    SESSION_ERR = 19,
++    AUTHTOK_ERR = 20,
++    AUTHTOK_RECOVERY_ERR = 21,
++    AUTHTOK_LOCK_BUSY = 22,
++    AUTHTOK_DISABLE_AGING = 23,
++    NO_MODULE_DATA = 24,
++    IGNORE = 25,
++    ABORT = 26,
++    TRY_AGAIN = 27,
++    MODULE_UNKNOWN = 128,
++    BAD_ITEM = 129,
++    CONV_AGAIN = 130,
++    INCOMPLETE = 131,
++}
++
++#[cfg(target_os = "illumos")]
++impl From<i32> for PamReturnCode {
++    fn from(status: i32) -> PamReturnCode {
++        match status {
++            0 => PamReturnCode::SUCCESS,
++            1 => PamReturnCode::OPEN_ERR,
++            2 => PamReturnCode::SYMBOL_ERR,
++            3 => PamReturnCode::SERVICE_ERR,
++            4 => PamReturnCode::SYSTEM_ERR,
++            5 => PamReturnCode::BUF_ERR,
++            6 => PamReturnCode::CONV_ERR,
++            7 => PamReturnCode::PERM_DENIED,
++            8 => PamReturnCode::MAXTRIES,
++            9 => PamReturnCode::AUTH_ERR,
++            10 => PamReturnCode::NEW_AUTHTOK_REQD,
++            11 => PamReturnCode::CRED_INSUFFICIENT,
++            12 => PamReturnCode::AUTHINFO_UNAVAIL,
++            13 => PamReturnCode::USER_UNKNOWN,
++            14 => PamReturnCode::CRED_UNAVAIL,
++            15 => PamReturnCode::CRED_EXPIRED,
++            16 => PamReturnCode::CRED_ERR,
++            17 => PamReturnCode::ACCT_EXPIRED,
++            18 => PamReturnCode::AUTHTOK_EXPIRED,
++            19 => PamReturnCode::SESSION_ERR,
++            20 => PamReturnCode::AUTHTOK_ERR,
++            21 => PamReturnCode::AUTHTOK_RECOVERY_ERR,
++            22 => PamReturnCode::AUTHTOK_LOCK_BUSY,
++            23 => PamReturnCode::AUTHTOK_DISABLE_AGING,
++            24 => PamReturnCode::NO_MODULE_DATA,
++            25 => PamReturnCode::IGNORE,
++            26 => PamReturnCode::ABORT,
++            27 => PamReturnCode::TRY_AGAIN,
++            _ => PamReturnCode::SYSTEM_ERR,
++        }
++    }
++}
++
++/// The illumos PAM item types. Linux-only items get values illumos rejects.
++#[cfg(target_os = "illumos")]
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub enum PamItemType {
++    SERVICE = 1,
++    USER = 2,
++    TTY = 3,
++    RHOST = 4,
++    CONV = 5,
++    AUTHTOK = 6,
++    OLDAUTHTOK = 7,
++    RUSER = 8,
++    USER_PROMPT = 9,
++    FAIL_DELAY = 1010,
++    XDISPLAY = 1011,
++    XAUTHDATA = 1012,
++    AUTHTOK_TYPE = 1013,
++}
++
++impl PamFlag {
++    /// The flag's value for this platform's PAM. (On illumos several flags
++    /// share a value, which an enum cannot express.)
++    pub fn bits(self) -> c_int {
++        #[cfg(target_os = "illumos")]
++        {
++            match self {
++                PamFlag::SILENT => 0x8000_0000_u32 as c_int,
++                PamFlag::DISALLOW_NULL_AUTHTOK => 0x1,
++                PamFlag::ESTABLISH_CRED => 0x1,
++                PamFlag::DELETE_CRED => 0x2,
++                PamFlag::REINITIALIZE_CRED => 0x4,
++                PamFlag::REFRESH_CRED => 0x8,
++                PamFlag::CHANGE_EXPIRED_AUTHTOK => 0x4,
++                PamFlag::NONE => 0,
++            }
++        }
++        #[cfg(not(target_os = "illumos"))]
++        {
++            self as c_int
++        }
++    }
++}
+diff --color -ru a/src/wrapped.rs b/src/wrapped.rs
+--- a/src/wrapped.rs	2026-12-27 04:12:40.546133716 -0500
++++ b/src/wrapped.rs	2026-12-27 04:13:02.456536024 -0500
+@@ -72,32 +72,32 @@
+ 
+ #[inline]
+ pub fn authenticate(handle: &mut PamHandle, flags: PamFlag) -> PamReturnCode {
+-    From::from(unsafe { pam_authenticate(handle, flags as c_int) })
++    From::from(unsafe { pam_authenticate(handle, flags.bits()) })
+ }
+ 
+ #[inline]
+ pub fn setcred(handle: &mut PamHandle, flags: PamFlag) -> PamReturnCode {
+-    From::from(unsafe { pam_setcred(handle, flags as c_int) })
++    From::from(unsafe { pam_setcred(handle, flags.bits()) })
+ }
+ 
+ #[inline]
+ pub fn acct_mgmt(handle: &mut PamHandle, flags: PamFlag) -> PamReturnCode {
+-    From::from(unsafe { pam_acct_mgmt(handle, flags as c_int) })
++    From::from(unsafe { pam_acct_mgmt(handle, flags.bits()) })
+ }
+ 
+ #[inline]
+ pub fn open_session(handle: &mut PamHandle, flags: PamFlag) -> PamReturnCode {
+-    From::from(unsafe { pam_open_session(handle, flags as c_int) })
++    From::from(unsafe { pam_open_session(handle, flags.bits()) })
+ }
+ 
+ #[inline]
+ pub fn close_session(handle: &mut PamHandle, flags: PamFlag) -> PamReturnCode {
+-    From::from(unsafe { pam_close_session(handle, flags as c_int) })
++    From::from(unsafe { pam_close_session(handle, flags.bits()) })
+ }
+ 
+ #[inline]
+ pub fn chauthtok(handle: &mut PamHandle, flags: PamFlag) -> PamReturnCode {
+-    From::from(unsafe { pam_chauthtok(handle, flags as c_int) })
++    From::from(unsafe { pam_chauthtok(handle, flags.bits()) })
+ }
+ /* ------------------------ pam_appl.h -------------------------- */
+ 

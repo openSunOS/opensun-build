@@ -1,0 +1,57 @@
+Solaris PAM semantics (message array layout) on illumos too; Linux-only error codes get values Solaris/illumos PAM never returns.
+
+diff -ru a/src/ffi.rs b/src/ffi.rs
+--- a/src/ffi.rs	2026-12-27 09:17:52.737417851 +0000
++++ b/src/ffi.rs	2026-12-27 09:17:52.766820520 +0000
+@@ -47,7 +47,7 @@
+ ///
+ /// # Panics
+ /// Panics if `num_msg` is negative or `msg` is null
+-#[cfg(not(target_os = "solaris"))]
++#[cfg(not(any(target_os = "solaris", target_os = "illumos")))]
+ #[inline]
+ #[allow(clippy::cast_sign_loss)]
+ fn msg_to_slice(msg: &*mut *const PamMessage, num_msg: c_int) -> &[&PamMessage] {
+@@ -64,7 +64,7 @@
+ ///
+ /// # Panics
+ /// Panics if `num_msg` is negative or `msg` is null
+-#[cfg(target_os = "solaris")]
++#[cfg(any(target_os = "solaris", target_os = "illumos"))]
+ #[inline]
+ #[allow(clippy::cast_sign_loss)]
+ fn msg_to_slice(msg: &*mut *const PamMessage, num_msg: c_int) -> &'static [PamMessage] {
+@@ -75,14 +75,14 @@
+ }
+ 
+ /// Maximum supported message number (for Linux and similar)
+-#[cfg(not(target_os = "solaris"))]
++#[cfg(not(any(target_os = "solaris", target_os = "illumos")))]
+ #[allow(clippy::cast_possible_wrap)]
+ const fn max_msg_num() -> isize {
+ 	isize::MAX / size_of::<*const PamMessage>() as isize
+ }
+ 
+ /// Maximum supported message number (for Solaris)
+-#[cfg(target_os = "solaris")]
++#[cfg(any(target_os = "solaris", target_os = "illumos"))]
+ #[allow(clippy::cast_possible_wrap)]
+ const fn max_msg_num() -> isize {
+ 	isize::MAX / size_of::<PamMessage>() as isize
+diff -ru a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs	2026-12-27 09:17:52.736928937 +0000
++++ b/src/lib.rs	2026-12-27 09:17:52.770595294 +0000
+@@ -227,3 +227,13 @@
+ pub type ExtResult<T, P> = std::result::Result<T, ErrorWith<P>>;
+ 
+ const PAM_SUCCESS: c_int = pam_sys::PAM_SUCCESS as c_int;
++
++// Linux-PAM-only return codes; Solaris/illumos PAM never returns them.
++#[cfg(any(target_os = "solaris", target_os = "illumos"))]
++const PAM_MODULE_UNKNOWN: c_int = 128;
++#[cfg(any(target_os = "solaris", target_os = "illumos"))]
++const PAM_BAD_ITEM: c_int = 129;
++#[cfg(any(target_os = "solaris", target_os = "illumos"))]
++const PAM_CONV_AGAIN: c_int = 130;
++#[cfg(any(target_os = "solaris", target_os = "illumos"))]
++const PAM_INCOMPLETE: c_int = 131;

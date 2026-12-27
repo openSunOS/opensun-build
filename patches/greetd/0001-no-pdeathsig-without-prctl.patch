@@ -1,0 +1,28 @@
+illumos has no prctl(PR_SET_PDEATHSIG): make it a no-op there.
+
+diff --git a/greetd/src/session/prctl.rs b/greetd/src/session/prctl.rs
+index f703f9d..77f3a28 100644
+--- a/greetd/src/session/prctl.rs
++++ b/greetd/src/session/prctl.rs
+@@ -7,6 +7,7 @@ pub enum PrctlOption {
+     SET_PDEATHSIG(i32),
+ }
+ 
++#[cfg(any(target_os = "linux", target_os = "android"))]
+ pub fn prctl(option: PrctlOption) -> Result<()> {
+     Errno::result(match option {
+         PrctlOption::SET_PDEATHSIG(sig) => unsafe {
+@@ -15,3 +16,13 @@ pub fn prctl(option: PrctlOption) -> Result<()> {
+     })
+     .map(drop)
+ }
++
++/// Systems without a parent-death signal (illumos): the session is not
++/// signalled if greetd itself dies; greetd still ends it on a normal exit.
++#[cfg(not(any(target_os = "linux", target_os = "android")))]
++pub fn prctl(option: PrctlOption) -> Result<()> {
++    let _ = Errno::result(0);
++    match option {
++        PrctlOption::SET_PDEATHSIG(_) => Ok(()),
++    }
++}
