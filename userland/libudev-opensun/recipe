@@ -1,19 +1,12 @@
-# libudev-opensun: OpenSun's libudev API implementation for illumos (apps/libudev-opensun).
-# A general libudev compatibility library (see its README), not COSMIC-specific.
-version=0.3.0
+# libudev-opensun: the libudev C API for illumos, the system libudev on OpenSun.
+# Its own project: https://github.com/openSunOS/libudev-opensun (for all illumos distributions).
+version=0.3.1
 fmri=library/opensun/libudev
-prefix=/usr   # the system libudev: OI ships none
 summary="libudev API for illumos (device discovery for Wayland, Mesa, SDL, PipeWire, ...)"
-url=https://github.com/openSunOS/opensun-build
+url=https://github.com/openSunOS/libudev-opensun
 license=MIT
 classification=System/Libraries
-tarball=local
-sha256=SKIP
-build=custom
-build_custom() {
-  (cd "$w/apps/libudev-opensun" && meson setup "$w/build" . --prefix=$prefix --libdir=lib/amd64 --buildtype=release) > ../setup.log 2>&1 || { tail ../setup.log; return 1; }
-  ninja -C ../build > ../build.log 2>&1 || { grep -E "error|warning" ../build.log | head -20; return 1; }
-  meson test -C ../build > ../test.log 2>&1 || { cat ../build/meson-logs/testlog.txt | tail -20; return 1; }
-  OPENSUN_UDEV_DEBUG=1 ../build/udev-list
-  meson install -C ../build --no-rebuild > ../install.log 2>&1
-}
+git=https://github.com/openSunOS/libudev-opensun.git
+tag=v0.3.1
+build=meson
+check=1
