@@ -15,3 +15,7 @@ build_custom() {   # what upstream's justfile does, without just
   done
   install -Dm0644 index.theme "$icons/index.theme"
 }
+# Cosmic inherits Pop,hicolor: apps install their icons into hicolor, which
+# needs its index.theme. Adwaita fills in what Cosmic lacks (no Pop theme yet).
+actions='depend fmri=pkg:/gnome/theme/hicolor-icon-theme type=require
+depend fmri=pkg:/gnome/theme/adwaita-icon-theme type=require'

@@ -120,6 +120,8 @@ cat > transforms <<'T'
 <transform dir -> set mode 0755>
 # base-system dirs owned by group sys (must match what SUNWcs delivers)
 <transform dir path=(lib/svc/manifest|lib/svc/manifest/.*|usr/kernel|usr/kernel/drv|usr/kernel/drv/amd64|kernel|kernel/drv|kernel/drv/amd64)\$ -> set group sys>
+# OpenIndiana's icon themes (hicolor, Adwaita) deliver their dirs with group other.
+<transform dir path=usr/share/icons(/.*)?\$ -> set group other>
 T
 printf "%s\n" "\${transforms:-}" >> transforms
 cat > head.p5m <<H

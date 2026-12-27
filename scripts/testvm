@@ -3,6 +3,7 @@
 # localhost so plain bash (/dev/tcp) can drive them; VGA is read by
 # screendump + tesseract OCR.
 #
+#   (TESTVM_DISPLAY=gtk shows a window; default: headless)
 #   scripts/testvm iso ISO [--fresh]   boot ISO with test disk attached (-no-reboot)
 #   scripts/testvm disk                boot the installed test disk, no ISO
 #   scripts/testvm mon 'CMD'           QEMU monitor command
@@ -38,7 +39,7 @@ launch() {
     qemu-system-x86_64 -machine pc,accel="$accel" -cpu host -m 4096 -smp 4 \
     -drive file="$disk",format=qcow2,if=ide,index=0 "${boot[@]}" \
     -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2223-:22 -device e1000,netdev=n0 \
-    -vga std -display none \
+    -vga std -display "${TESTVM_DISPLAY:-none}" \
     -monitor tcp:127.0.0.1:$mport,server=on,wait=off \
     -chardev socket,id=s0,host=127.0.0.1,port=$sport,server=on,wait=off,logfile="$dir/serial.log" \
     -serial chardev:s0 -no-reboot -daemonize -pidfile "$pidf"
