@@ -273,6 +273,7 @@ typedef struct {
 
 #define	NODE_CARD	0
 #define	NODE_PRIME	255
+#define	BD_PRIME_PATH	"/devices/pseudo/bochsdrm@0:prime"
 #define	CLONE_MINOR(id, node)	(((minor_t)(id) << 8) | (node))
 #define	CLONE_ID(m)	((m) >> 8)
 #define	MAXCLONES	1024		/* minor < 0x40000: fits a 32-bit dev_t */
@@ -346,6 +347,7 @@ static char		bd_unique[32];
 static mode_size_t	bd_modes[NMODES_ALL];
 static uint_t		bd_nmodes;
 
+static uint16_t		bd_saved[10];	/* dispi regs 1..9 before we lit the CRTC */
 static boolean_t	bd_active;	/* dispi on, console in KD_GRAPHICS */
 static uint_t		bd_mode;	/* index into bd_modes */
 static fb_t		*bd_scanout;
@@ -413,10 +415,32 @@ dispi_setmode(uint_t w, uint_t h)
 }
 
 static void
+dispi_save(void)
+{
+	uint_t i;
+
+	for (i = DISPI_XRES; i <= DISPI_Y_OFFSET; i++)
+		bd_saved[i] = dispi_read(i);
+}
+
+static void
 dispi_off(void)
 {
 	uint8_t mode;
+	uint_t i;
 
+	if (bd_saved[DISPI_ENABLE] & DISPI_ENABLED) {
+		/*
+		 * A framebuffer console (the loader set a VBE mode): put that
+		 * mode back; KD_TEXT then redraws the console into it.
+		 */
+		dispi_write(DISPI_ENABLE, 0);
+		for (i = DISPI_XRES; i <= DISPI_Y_OFFSET; i++)
+			if (i != DISPI_ENABLE)
+				dispi_write(i, bd_saved[i]);
+		dispi_write(DISPI_ENABLE, bd_saved[DISPI_ENABLE]);
+		return;
+	}
 	dispi_write(DISPI_ENABLE, 0);
 	/*
 	 * QEMU switched the VGA registers to graphics when dispi came on.
@@ -485,11 +509,15 @@ crtc_on(uint_t mode)
 		err = ldi_open_by_name("/dev/fb", FREAD | FWRITE, kcred,
 		    &bd_fb_lh, bd_li);
 		if (err == 0) {
-			(void) ldi_ioctl(bd_fb_lh, KDSETMODE, KD_GRAPHICS,
+			err = ldi_ioctl(bd_fb_lh, KDSETMODE, KD_GRAPHICS,
 			    FKIOCTL, kcred, &rval);
+			if (err != 0)
+				cmn_err(CE_NOTE, "bochsdrm: KD_GRAPHICS: %d", err);
 		} else {
+			cmn_err(CE_NOTE, "bochsdrm: open /dev/fb: %d", err);
 			bd_fb_lh = NULL;
 		}
+		dispi_save();
 		bd_active = B_TRUE;
 		bd_mode = mode;
 		dispi_setmode(bd_modes[mode].w, bd_modes[mode].h);
@@ -514,8 +542,10 @@ crtc_off(void)
 	bd_active = B_FALSE;
 	dispi_off();
 	if (bd_fb_lh != NULL) {
-		(void) ldi_ioctl(bd_fb_lh, KDSETMODE, KD_TEXT, FKIOCTL,
+		int e = ldi_ioctl(bd_fb_lh, KDSETMODE, KD_TEXT, FKIOCTL,
 		    kcred, &rval);
+		if (e != 0)
+			cmn_err(CE_NOTE, "bochsdrm: KD_TEXT: %d", e);
 		(void) ldi_close(bd_fb_lh, FREAD | FWRITE, kcred);
 		bd_fb_lh = NULL;
 	}
@@ -663,6 +693,11 @@ prime_export(client_t *c, bo_t *bo, uint32_t flags, int32_t *fdp, cred_t *cr)
 	if ((err = falloc(NULL, FREAD | FWRITE, &fp, &fd)) != 0)
 		return (err);
 	vp = makespecvp(makedevice(ddi_driver_major(bd_dip), NODE_PRIME), VCHR);
+	/*
+	 * The clone inherits this path; specfind() (mmap: segdev_create)
+	 * ignores vnodes without one.
+	 */
+	vn_setpath_str(vp, BD_PRIME_PATH, sizeof (BD_PRIME_PATH) - 1);
 	mutex_enter(&bd_export_lock);
 	mutex_enter(&bd_lock);
 	bo->bo_refs++;		/* the new prime clone's reference */
