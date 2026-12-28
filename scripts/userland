@@ -56,6 +56,20 @@ if [ -n "\$git" ]; then
   [ -d src/.git ] || git clone -q "\$git" src
   git -C src fetch -q --tags origin
   git -C src checkout -q -f "\$tag"; git -C src clean -qfdx
+  # Git LFS files arrive as pointer files (the VM has no git-lfs). For GitHub
+  # repos, fetch each object from GitHub's media URL and check it.
+  case "\$git" in https://github.com/*)
+    gh=\${git#https://github.com/}; gh=\${gh%.git}
+    { git -C src grep -l --cached "^version https://git-lfs.github.com/spec/v1" -- . 2>/dev/null || true; } |
+    while read -r p; do
+      oid=\$(sed -n "s/^oid sha256://p" "src/\$p"); size=\$(sed -n "s/^size //p" "src/\$p")
+      [ -n "\$oid" ] || continue
+      curl -sSfL -o "src/\$p.lfs" "https://media.githubusercontent.com/media/\$gh/\$tag/\$p"
+      echo "\$oid  src/\$p.lfs" | sha256sum -c --quiet && [ "\$(stat -c %s "src/\$p.lfs")" = "\$size" ] ||
+        { echo "LFS object for \$p does not match its pointer"; exit 1; }
+      mv -f "src/\$p.lfs" "src/\$p"; echo "lfs: \$p"
+    done ;;
+  esac
 elif [ "\$sha256" = SKIP ]; then
   rm -rf src && mkdir src   # build_custom fetches its own files
 else
@@ -127,6 +141,8 @@ cat > transforms <<'T'
 <transform dir path=usr/share/icons(/.*)?\$ -> set group other>
 # SMF manifests: import on install, not only at the next boot.
 <transform file path=lib/svc/manifest/.*\.xml\$ -> default restart_fmri svc:/system/manifest-import:default>
+# System bus policies: dbus-daemon has no inotify on illumos; a refresh (SIGHUP) reloads them.
+<transform file path=usr/share/dbus-1/system.d/.*\.conf\$ -> default refresh_fmri svc:/system/dbus:default>
 T
 printf "%s\n" "\${transforms:-}" >> transforms
 cat > head.p5m <<H

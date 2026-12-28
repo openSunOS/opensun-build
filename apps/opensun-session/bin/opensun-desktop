@@ -1,32 +1,14 @@
 #!/bin/sh
-# opensun-desktop: start the COSMIC desktop from a console login.
-# Run it as a member of group staff after logging in on the console;
-# logging out of COSMIC returns to the console. It sets up what illumos
-# lacks (a runtime directory, the seatd backend) and runs upstream's
-# start-cosmic.
+# opensun-desktop: start the COSMIC desktop. The login screen (greetd and
+# cosmic-greeter) runs it through /usr/share/wayland-sessions/cosmic.desktop;
+# it also works from a console login, for members of group staff. Logging out
+# of COSMIC returns to where it was started. It runs upstream's start-cosmic.
 
 if [ -n "$WAYLAND_DISPLAY" ]; then
 	echo "opensun-desktop: already inside a Wayland session" >&2
 	exit 1
 fi
-if [ ! -S /var/run/seatd.sock ]; then
-	echo "opensun-desktop: seatd is not running (svcadm enable opensun/seatd)" >&2
-	exit 1
-fi
-
-# illumos has no /run/user: use a private directory in /tmp (tmpfs).
-: "${XDG_RUNTIME_DIR:=/tmp/runtime-$(id -u)}"
-export XDG_RUNTIME_DIR
-if [ ! -d "$XDG_RUNTIME_DIR" ]; then
-	mkdir -m 0700 "$XDG_RUNTIME_DIR" || exit 1
-fi
-if [ ! -O "$XDG_RUNTIME_DIR" ]; then
-	echo "opensun-desktop: $XDG_RUNTIME_DIR is not owned by you" >&2
-	exit 1
-fi
-chmod 0700 "$XDG_RUNTIME_DIR"
-
-export LIBSEAT_BACKEND=seatd
+. /usr/lib/opensun/session-env
 
 log="${XDG_STATE_HOME:-$HOME/.local/state}/cosmic-session.log"
 mkdir -p "$(dirname "$log")"

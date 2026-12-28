@@ -1,0 +1,32 @@
+illumos has no /run: keep the run file and the greeter socket in /var/run.
+
+--- a/greetd/src/config/mod.rs
++++ b/greetd/src/config/mod.rs
+@@ -5,7 +5,16 @@
+ 
+ use super::error::Error;
+ 
++// illumos has no /run; its runtime state lives in /var/run.
++#[cfg(not(target_os = "illumos"))]
++pub const RUN_DIR: &str = "/run";
++#[cfg(target_os = "illumos")]
++pub const RUN_DIR: &str = "/var/run";
++
++#[cfg(not(target_os = "illumos"))]
+ const RUNFILE: &str = "/run/greetd.run";
++#[cfg(target_os = "illumos")]
++const RUNFILE: &str = "/var/run/greetd.run";
+ const GENERAL_SERVICE: &str = "greetd";
+ const GREETER_SERVICE: &str = "greetd-greeter";
+ 
+--- a/greetd/src/server.rs
++++ b/greetd/src/server.rs
+@@ -181,7 +181,7 @@
+ 
+ impl Listener {
+     fn create(uid: Uid, gid: Gid) -> Result<(String, Listener), Error> {
+-        let path = format!("/run/greetd-{}.sock", getpid().as_raw());
++        let path = format!("{}/greetd-{}.sock", crate::config::RUN_DIR, getpid().as_raw());
+         let _ = std::fs::remove_file(&path);
+         let listener =
+             UnixListener::bind(&path).map_err(|e| format!("unable to open listener: {}", e))?;

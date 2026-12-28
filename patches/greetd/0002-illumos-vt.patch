@@ -1,0 +1,112 @@
+illumos VTs: ioctl numbers from <sys/kd.h>, <sys/vt.h> and <sys/termios.h>;
+VT devices are /dev/vt/N, with /dev/vt/0 for VT queries.
+
+diff --git a/greetd/src/server.rs b/greetd/src/server.rs
+index b215c4a..61ce31e 100644
+--- a/greetd/src/server.rs
++++ b/greetd/src/server.rs
+@@ -107,8 +107,14 @@ async fn client_handler(ctx: &Context, mut s: UnixStream) -> Result<(), Error> {
+ // VT.
+ //
+ // If the target is VtSelection::None, return nothing.
++// VT device names: /dev/ttyN on Linux and the BSDs, /dev/vt/N on illumos,
++// where /dev/vt/0 (like /dev/tty0) answers VT queries.
++#[cfg(not(target_os = "illumos"))]
++const TTY_PREFIX: &str = "/dev/tty";
++#[cfg(target_os = "illumos")]
++const TTY_PREFIX: &str = "/dev/vt/";
++
+ fn get_tty(config: &Config) -> Result<TerminalMode, Error> {
+-    const TTY_PREFIX: &str = "/dev/tty";
+     const PTS_PREFIX: &str = "/dev/pts";
+ 
+     let term = match config.file.terminal.vt {
+@@ -134,13 +140,13 @@ fn get_tty(config: &Config) -> Result<TerminalMode, Error> {
+                 }
+                 // We don't have a usable terminal, so we have to jump through some hoops
+                 _ => {
+-                    let sys_term = Terminal::open("/dev/tty0")
++                    let sys_term = Terminal::open(&format!("{}0", TTY_PREFIX))
+                         .map_err(|e| format!("unable to open terminal: {}", e))?;
+                     let vt = sys_term
+                         .vt_get_current()
+                         .map_err(|e| format!("unable to get current VT: {}", e))?;
+                     TerminalMode::Terminal {
+-                        path: format!("/dev/tty{}", vt),
++                        path: format!("{}{}", TTY_PREFIX, vt),
+                         vt,
+                         switch: false,
+                     }
+@@ -148,20 +154,20 @@ fn get_tty(config: &Config) -> Result<TerminalMode, Error> {
+             }
+         }
+         VtSelection::Next => {
+-            let term = Terminal::open("/dev/tty0")
++            let term = Terminal::open(&format!("{}0", TTY_PREFIX))
+                 .map_err(|e| format!("unable to open terminal: {}", e))?;
+             let vt = term
+                 .vt_get_next()
+                 .map_err(|e| format!("unable to get next VT: {}", e))?;
+             TerminalMode::Terminal {
+-                path: format!("/dev/tty{}", vt),
++                path: format!("{}{}", TTY_PREFIX, vt),
+                 vt,
+                 switch: config.file.terminal.switch,
+             }
+         }
+         VtSelection::None => TerminalMode::Stdin,
+         VtSelection::Specific(vt) => TerminalMode::Terminal {
+-            path: format!("/dev/tty{}", vt),
++            path: format!("{}{}", TTY_PREFIX, vt),
+             vt,
+             switch: config.file.terminal.switch,
+         },
+diff --git a/greetd/src/terminal/ioctl.rs b/greetd/src/terminal/ioctl.rs
+index 4c072b4..ae388c0 100644
+--- a/greetd/src/terminal/ioctl.rs
++++ b/greetd/src/terminal/ioctl.rs
+@@ -1,16 +1,36 @@
+ use nix::{ioctl_read_bad, ioctl_write_int_bad, ioctl_write_ptr_bad};
+ 
+-pub const KDSETMODE: u16 = 0x4B3A;
+ pub const KDTEXT: i32 = 0x00;
+ pub const KDGRAPHICS: i32 = 0x01;
+-pub const VT_OPENQRY: u16 = 0x5600;
+-pub const VT_SETMODE: u16 = 0x5602;
+-pub const VT_GETSTATE: u16 = 0x5603;
+-pub const VT_ACTIVATE: u16 = 0x5606;
+-pub const VT_WAITACTIVE: u16 = 0x5607;
+-pub const VT_SETACTIVATE: u16 = 0x560F;
+ pub const VT_AUTO: u8 = 0;
+-pub const TIOCSCTTY: u16 = 0x540E;
++
++#[cfg(not(target_os = "illumos"))]
++mod nr {
++    pub const KDSETMODE: u16 = 0x4B3A;
++    pub const VT_OPENQRY: u16 = 0x5600;
++    pub const VT_SETMODE: u16 = 0x5602;
++    pub const VT_GETSTATE: u16 = 0x5603;
++    pub const VT_ACTIVATE: u16 = 0x5606;
++    pub const VT_WAITACTIVE: u16 = 0x5607;
++    pub const VT_SETACTIVATE: u16 = 0x560F;
++    pub const TIOCSCTTY: u16 = 0x540E;
++}
++
++// illumos: <sys/kd.h>, <sys/vt.h> and <sys/termios.h>. There is no
++// VT_SETACTIVATE (only Linux uses it; other systems use VT_SETMODE and
++// VT_ACTIVATE), so its number is one illumos never handles.
++#[cfg(target_os = "illumos")]
++mod nr {
++    pub const KDSETMODE: u16 = 0x4B0A; // KDIOC|10
++    pub const VT_OPENQRY: u16 = 0x5601; // VTIOC|1
++    pub const VT_SETMODE: u16 = 0x5602; // VTIOC|2
++    pub const VT_GETSTATE: u16 = 0x5664; // VTIOC|100
++    pub const VT_ACTIVATE: u16 = 0x5605; // VTIOC|5
++    pub const VT_WAITACTIVE: u16 = 0x5606; // VTIOC|6
++    pub const VT_SETACTIVATE: u16 = 0x56FF;
++    pub const TIOCSCTTY: u16 = 0x7484; // tIOC|132
++}
++use nr::*;
+ 
+ ioctl_write_int_bad!(kd_setmode, KDSETMODE);
+ ioctl_write_int_bad!(vt_activate, VT_ACTIVATE);

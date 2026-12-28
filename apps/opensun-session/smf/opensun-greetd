@@ -1,0 +1,4 @@
+#!/sbin/sh
+# SMF start method for svc:/system/opensun/greetd.
+. /lib/svc/share/smf_include.sh
+exec /usr/bin/greetd --config /etc/greetd/config.toml

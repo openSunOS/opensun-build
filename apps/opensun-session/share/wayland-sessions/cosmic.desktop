@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=COSMIC
+Comment=This session logs you into the COSMIC desktop
+Exec=/usr/bin/opensun-desktop
+Type=Application
+DesktopNames=COSMIC

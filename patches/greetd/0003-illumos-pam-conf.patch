@@ -1,0 +1,50 @@
+illumos PAM has no per-service files: /etc/pam.conf entries, or its "other"
+entries, apply to any service name, so do not require /etc/pam.d/NAME.
+
+--- a/greetd/src/server.rs
++++ b/greetd/src/server.rs
+@@ -203,28 +203,28 @@
+     }
+ }
+ 
++/// Whether PAM has a configuration for service `name`.
++#[cfg(not(target_os = "illumos"))]
++fn pam_service_exists(name: &str) -> bool {
++    Path::new(&format!("/etc/pam.d/{}", name)).exists()
++        || Path::new(&format!("/usr/lib/pam.d/{}", name)).exists()
++}
++
++/// illumos PAM reads only /etc/pam.conf, where a service without entries of
++/// its own uses the "other" entries; there is no per-service file to check.
++#[cfg(target_os = "illumos")]
++fn pam_service_exists(_name: &str) -> bool {
++    true
++}
++
+ pub async fn main(config: Config) -> Result<(), Error> {
+-    let service = if Path::new(&format!("/etc/pam.d/{}", config.file.general.service)).exists() {
+-        &config.file.general.service
+-    } else if Path::new(&format!("/usr/lib/pam.d/{}", config.file.general.service)).exists() {
++    let service = if pam_service_exists(&config.file.general.service) {
+         &config.file.general.service
+     } else {
+         return Err(format!("PAM '{}' service missing", config.file.general.service).into());
+     };
+ 
+-    let greeter_service = if Path::new(&format!(
+-        "/etc/pam.d/{}",
+-        config.file.default_session.service
+-    ))
+-    .exists()
+-    {
+-        &config.file.default_session.service
+-    } else if Path::new(&format!(
+-        "/usr/lib/pam.d/{}",
+-        config.file.default_session.service
+-    ))
+-    .exists()
+-    {
++    let greeter_service = if pam_service_exists(&config.file.default_session.service) {
+         &config.file.default_session.service
+     } else {
+         service

@@ -1,0 +1,29 @@
+# session-env: sourced by OpenSun's session starters (opensun-desktop,
+# opensun-greeter). It supplies what logind gives Linux sessions and illumos
+# lacks: a private runtime directory and the seatd libseat backend.
+
+# illumos has no /run/user: use a private directory in /tmp (tmpfs).
+: "${XDG_RUNTIME_DIR:=/tmp/runtime-$(id -u)}"
+export XDG_RUNTIME_DIR
+if [ ! -d "$XDG_RUNTIME_DIR" ]; then
+	mkdir -m 0700 "$XDG_RUNTIME_DIR" || exit 1
+fi
+if [ ! -O "$XDG_RUNTIME_DIR" ]; then
+	echo "$0: $XDG_RUNTIME_DIR is not owned by you" >&2
+	exit 1
+fi
+chmod 0700 "$XDG_RUNTIME_DIR"
+
+if [ ! -S /var/run/seatd.sock ]; then
+	echo "$0: seatd is not running (svcadm enable opensun/seatd)" >&2
+	exit 1
+fi
+export LIBSEAT_BACKEND=seatd
+export XDG_SESSION_TYPE=wayland
+
+# The system time zone (illumos keeps it in /etc/default/init, which login(1)
+# reads; greetd sessions start without it).
+if [ -z "$TZ" ] && [ -r /etc/default/init ]; then
+	TZ=$(sed -n 's/^TZ=//p' /etc/default/init)
+	[ -n "$TZ" ] && export TZ
+fi

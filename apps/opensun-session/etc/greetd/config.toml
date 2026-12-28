@@ -1,0 +1,14 @@
+# greetd on OpenSun: the graphical login screen on VT 7 (the text console
+# stays on VT 1). Log-ins use the PAM service "greetd", which falls back to
+# the "other" entries in /etc/pam.conf.
+
+[terminal]
+vt = 7
+switch = true
+
+[general]
+service = "greetd"
+
+[default_session]
+command = "/usr/lib/opensun/bin/opensun-greeter"
+user = "cosmic-greeter"

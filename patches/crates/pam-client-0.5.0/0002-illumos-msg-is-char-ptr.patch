@@ -1,0 +1,29 @@
+Solaris/illumos declare pam_message.msg as char *, not const char *.
+
+diff -ru a/src/ffi.rs b/src/ffi.rs
+--- a/src/ffi.rs	2026-12-28 00:49:29.286231245 +0000
++++ b/src/ffi.rs	2026-12-28 00:49:34.761896524 +0000
+@@ -95,11 +95,22 @@
+ /// # Safety
+ /// This is sound as long as the message type implies a non-binary message
+ /// and the PAM modules play by the rules.
++#[cfg(not(any(target_os = "solaris", target_os = "illumos")))]
+ unsafe fn msg_content_as_cstr(msg: &*const c_char) -> &CStr {
++	msg_ptr_as_cstr(*msg)
++}
++
++/// Solaris/illumos declare pam_message.msg as char *, not const char *.
++#[cfg(any(target_os = "solaris", target_os = "illumos"))]
++unsafe fn msg_content_as_cstr(msg: &*mut c_char) -> &CStr {
++	msg_ptr_as_cstr(*msg)
++}
++
++unsafe fn msg_ptr_as_cstr<'a>(msg: *const c_char) -> &'a CStr {
+ 	if msg.is_null() {
+ 		CStr::from_bytes_with_nul_unchecked(b"\0")
+ 	} else {
+-		CStr::from_ptr(*msg)
++		CStr::from_ptr(msg)
+ 	}
+ }
+ 

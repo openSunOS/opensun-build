@@ -1,0 +1,24 @@
+illumos: VT_SETMODE needs valid relsig/acqsig signals even in VT_AUTO mode.
+
+--- a/greetd/src/terminal/mod.rs
++++ b/greetd/src/terminal/mod.rs
+@@ -121,11 +121,17 @@
+ 
+     /// Set the VT mode to VT_AUTO with everything cleared.
+     fn vt_mode_clean(&self) -> Result<(), Error> {
++        // illumos rejects VT_SETMODE unless relsig and acqsig are valid signals,
++        // even in VT_AUTO mode, where they are never sent.
++        #[cfg(target_os = "illumos")]
++        let (relsig, acqsig) = (libc::SIGUSR1 as u16, libc::SIGUSR2 as u16);
++        #[cfg(not(target_os = "illumos"))]
++        let (relsig, acqsig) = (0, 0);
+         let mode = ioctl::vt_mode {
+             mode: ioctl::VT_AUTO,
+             waitv: 0,
+-            relsig: 0,
+-            acqsig: 0,
++            relsig,
++            acqsig,
+             frsig: 0,
+         };
+         let res = unsafe { ioctl::vt_setmode(self.fd, &mode) };

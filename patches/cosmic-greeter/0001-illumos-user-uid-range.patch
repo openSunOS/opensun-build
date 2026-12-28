@@ -1,0 +1,51 @@
+illumos has no /etc/login.defs: default to its user UID range (from 100) and
+skip its anonymous accounts (nobody, noaccess, nobody4), which sit inside it.
+
+--- a/daemon/src/lib.rs
++++ b/daemon/src/lib.rs
+@@ -38,6 +38,22 @@
+         Ok(homed_uids)
+     }
+ 
++    // Defaults when /etc/login.defs is missing or has no UID_MIN/UID_MAX. illumos has
++    // no login.defs: its user accounts start at UID 100 and its anonymous accounts
++    // (nobody 60001, noaccess 60002, nobody4 65534) sit inside the user range.
++    #[cfg(not(target_os = "illumos"))]
++    const DEFAULT_UID_MIN: u32 = 1000;
++    #[cfg(not(target_os = "illumos"))]
++    const DEFAULT_UID_MAX: u32 = 65000;
++    #[cfg(not(target_os = "illumos"))]
++    const RESERVED_UIDS: &[u32] = &[];
++    #[cfg(target_os = "illumos")]
++    const DEFAULT_UID_MIN: u32 = 100;
++    #[cfg(target_os = "illumos")]
++    const DEFAULT_UID_MAX: u32 = 2147483646;
++    #[cfg(target_os = "illumos")]
++    const RESERVED_UIDS: &[u32] = &[60001, 60002, 65534];
++
+     pub async fn new() -> Self {
+         let login_defs_data = fs::read_to_string("/etc/login.defs").unwrap_or_default();
+         let login_defs = whitespace_conf::parse(&login_defs_data);
+@@ -56,16 +72,20 @@
+             uid_min: login_defs
+                 .get("UID_MIN")
+                 .and_then(|x| x.parse::<u32>().ok())
+-                .unwrap_or(1000),
++                .unwrap_or(Self::DEFAULT_UID_MIN),
+             uid_max: login_defs
+                 .get("UID_MAX")
+                 .and_then(|x| x.parse::<u32>().ok())
+-                .unwrap_or(65000),
++                .unwrap_or(Self::DEFAULT_UID_MAX),
+             homed_uids,
+         }
+     }
+ 
+     pub fn filter(&self, user: &pwd::Passwd) -> bool {
++        if Self::RESERVED_UIDS.contains(&user.uid) {
++            // nobody and friends
++            return false;
++        }
+         if (user.uid < self.uid_min || user.uid > self.uid_max)
+             && !self.homed_uids.contains(&user.uid)
+         {

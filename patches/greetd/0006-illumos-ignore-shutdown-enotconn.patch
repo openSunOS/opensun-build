@@ -1,0 +1,18 @@
+illumos fails shutdown(2) on a datagram socket whose peer has closed
+(ENOTCONN); the parent closes after reading the final PID, so ignore the
+result instead of ending the session worker (which hung up the new session).
+
+--- a/greetd/src/session/worker.rs
++++ b/greetd/src/session/worker.rs
+@@ -282,7 +282,10 @@
+ 
+     // Signal the inner PID to the parent process.
+     SessionChildToParent::FinalChildPid(child.as_raw() as u64).send(sock)?;
+-    sock.shutdown(std::net::Shutdown::Both)?;
++    // The parent may already have closed its end after reading the PID; illumos
++    // then fails shutdown(2) with ENOTCONN (Linux does not). Nothing more is
++    // sent either way, so the result does not matter.
++    let _ = sock.shutdown(std::net::Shutdown::Both);
+ 
+     // Set our parent death signal. setsid above resets the signal, hence our
+     // late assignment, which is why we do this here.

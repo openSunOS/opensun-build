@@ -9,3 +9,5 @@ classification="Desktop (GNOME)/Sessions"
 git=https://github.com/pop-os/cosmic-session.git
 tag=epoch-1.12.0
 build=cargo
+# The session entry comes from desktop/opensun/session (it runs opensun-desktop).
+drop="usr/share/wayland-sessions/cosmic.desktop"

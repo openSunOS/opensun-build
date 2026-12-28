@@ -1,9 +1,11 @@
-# opensun-session: start COSMIC on the console. seatd runs as SMF service
-# svc:/system/opensun/seatd; users in group staff run opensun-desktop after
-# logging in on the console. (A graphical greeter comes later.)
-version=0.1.0
+# opensun-session: the OpenSun desktop session. svc:/system/opensun/seatd hands
+# out the console seat; svc:/system/opensun/greetd runs the login screen
+# (cosmic-greeter, as user cosmic-greeter) on VT 7 and starts COSMIC through
+# opensun-desktop; svc:/system/opensun/cosmic-greeter-daemon serves the user
+# list. opensun-desktop also works from a console login (group staff).
+version=0.2.2
 fmri=desktop/opensun/session
-summary="OpenSun desktop session: seatd service and opensun-desktop"
+summary="OpenSun desktop session: login screen, seatd service and opensun-desktop"
 url=https://github.com/openSunOS/opensun-build
 license=CDDL-1.0
 classification="Desktop (GNOME)/Sessions"
@@ -14,8 +16,26 @@ build_custom() {
   cd "$w/apps/opensun-session"
   install -Dm0644 smf/opensun-seatd.xml $DESTDIR/lib/svc/manifest/system/opensun-seatd.xml
   install -Dm0555 smf/opensun-seatd $DESTDIR/lib/svc/method/opensun-seatd
+  install -Dm0644 smf/opensun-greetd.xml $DESTDIR/lib/svc/manifest/system/opensun-greetd.xml
+  install -Dm0555 smf/opensun-greetd $DESTDIR/lib/svc/method/opensun-greetd
+  install -Dm0644 smf/cosmic-greeter-daemon.xml $DESTDIR/lib/svc/manifest/system/cosmic-greeter-daemon.xml
   install -Dm0555 bin/opensun-desktop $DESTDIR/usr/bin/opensun-desktop
+  install -Dm0555 bin/opensun-greeter $DESTDIR/usr/lib/opensun/bin/opensun-greeter
+  install -Dm0444 lib/session-env $DESTDIR/usr/lib/opensun/session-env
+  install -Dm0644 etc/greetd/config.toml $DESTDIR/etc/greetd/config.toml
+  install -Dm0444 share/wayland-sessions/cosmic.desktop $DESTDIR/usr/share/wayland-sessions/cosmic.desktop
 }
-actions='depend fmri=pkg:/library/opensun/seatd type=require
+# The greeter account: password NP (cannot log in with a password, but PAM's
+# account check passes); group-list staff lets it open the seat (seatd -g staff).
+actions='group groupname=cosmic-greeter
+user username=cosmic-greeter group=cosmic-greeter group-list=staff gcos-field="COSMIC Greeter" home-dir=/var/lib/cosmic-greeter login-shell=/bin/false password=NP
+dir path=var/lib/cosmic-greeter owner=cosmic-greeter group=cosmic-greeter mode=0750
+depend fmri=pkg:/library/opensun/seatd type=require
+depend fmri=pkg:/system/opensun/greetd type=require
+depend fmri=pkg:/desktop/cosmic/cosmic-greeter type=require
+depend fmri=pkg:/desktop/cosmic/cosmic-comp type=require
 depend fmri=pkg:/desktop/cosmic/cosmic-session type=require
-depend fmri=pkg:/driver/opensun/evdev type=require'
+depend fmri=pkg:/driver/opensun/evdev type=require
+# COSMIC draws text with system fonts; OI has no Open Sans/Noto Sans, DejaVu covers it.
+depend fmri=pkg:/system/font/truetype/dejavu type=require'
+transforms='<transform file path=etc/greetd/config.toml -> add preserve renamenew>'

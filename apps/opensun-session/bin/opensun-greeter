@@ -1,0 +1,9 @@
+#!/bin/sh
+# opensun-greeter: greetd's greeter session on OpenSun. greetd runs it as user
+# cosmic-greeter; it starts cosmic-comp with cosmic-greeter as its only client
+# (what upstream's cosmic-greeter-start does, plus the session setup and a log).
+. /usr/lib/opensun/session-env
+cd "$HOME" || cd /
+log="$HOME/greeter.log"
+[ -f "$log" ] && mv -f "$log" "$log.old"
+exec /usr/bin/dbus-run-session -- /usr/bin/cosmic-comp /usr/bin/cosmic-greeter > "$log" 2>&1 < /dev/null

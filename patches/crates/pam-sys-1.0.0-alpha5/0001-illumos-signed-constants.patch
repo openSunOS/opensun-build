@@ -1,0 +1,15 @@
+illumos: PAM macro constants are signed int, as on Linux (the functions take int).
+
+diff -ru a/build.rs b/build.rs
+--- a/build.rs	2026-12-28 00:49:29.240294699 +0000
++++ b/build.rs	2026-12-28 00:49:29.258341081 +0000
+@@ -55,6 +55,9 @@
+             .blocklist_type("group")
+             .blocklist_type("passwd")
+             .blocklist_type("spwd");
++    } else if cfg!(target_os = "illumos") || cfg!(target_os = "solaris") {
++        // As on Linux: the PAM functions take these constants as signed int.
++        builder = builder.default_macro_constant_type(bindgen::MacroTypeVariation::Signed);
+     } else if cfg!(target_os = "freebsd") || cfg!(target_os = "netbsd") {
+         // XXX: this should include all OS that use openPAM
+         builder = builder
