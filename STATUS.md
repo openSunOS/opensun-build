@@ -1,6 +1,6 @@
 # OpenSun native build status
 
-Last updated 2026-12-28 05:15 UTC (Claude). ISO builds, installs, and the installed disk boots on its own with OpenSun identity throughout; installed systems update from GitHub Pages. Build VM and test VM stopped.
+Last updated 2026-12-28 06:25 UTC (Claude). ISO builds, installs, and the installed disk boots on its own with OpenSun identity throughout; installed systems update from GitHub Pages. Build VM and test VM stopped.
 
 | Milestone | Result | Evidence |
 | --- | --- | --- |
@@ -74,3 +74,4 @@ Known limits:
   - *Boot view*: new `system/opensun/boot` (apps/opensun-boot, Rust, libscf): `svc:/system/opensun/boot-view` draws SMF's progress on the console during boot (services starting, what they wait for, completions with times, failures pinned) and leaves a summary (`docs/images/boot-view.png`, `docs/images/boot-view-summary.png`); `opensun-boot --replay` prints time to login, the critical chain and the slowest services. The test VM reaches the login screen 3.8 s after the kernel starts, so with greetd the view is up only briefly.
   - Test VM: `sun` no longer has the Primary Administrator profile.
   Still open: rebuild the other COSMIC apps (libcosmic 0002) and cosmic-settings-daemon (lock shortcut); a logind-compatible service for the power applet; the greeter compositor redraws the whole screen in software for the blinking caret (about one CPU); publish to GitHub Pages; ISO with gate 0003.
+- 2026-12-28 06:17 UTC: **On GitHub Pages**: new fastfetch sun from the user (19x44, release/name), greetd, cosmic-greeter, desktop/opensun/session 0.2.4, pam-chkpwd, opensun-boot, Xwayland with patch 0003. Existing installs get the graphical login with `pkg update`.
