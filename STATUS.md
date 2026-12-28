@@ -1,6 +1,6 @@
 # OpenSun native build status
 
-Last updated 2026-12-28 09:00 UTC (Claude). ISO builds, installs, and the installed disk boots on its own with OpenSun identity throughout; installed systems update from GitHub Pages. Build VM and test VM stopped.
+Last updated 2026-12-28 10:50 UTC (Claude). ISO builds, installs, and the installed disk boots on its own with OpenSun identity throughout; installed systems update from GitHub Pages. Build VM and test VM stopped.
 
 | Milestone | Result | Evidence |
 | --- | --- | --- |
@@ -83,3 +83,12 @@ Known limits:
   - Build VM disk was full (nine pkg backup boot environments plus old scratch files): cleaned up, and `scripts/userland install` now passes `--no-backup-be`.
   - Gate: incremental nightly with patches 0002/0003 (exit 0, 3.5 min); repo and ISO rebuilt from it.
   - ISO rebuilt (`out/OpenSun_2026.1_x86.iso`, 506M, sha256 aaf402c0…cdcec) with the gate 0002/0003 poll fixes. Install test on a fresh 20G disk: text installer completes, the disk boots, `svcs -x` clean. Login screen CPU after patch 0003 is not measured yet (the greeter build with it is in the local repo, not yet on the test VM). The old test disk is back in place; the fresh install is `test/install-disk-fresh-iso.qcow2`. Pushed; on GitHub Pages at 09:04 UTC (599 packages); website updated.
+- 2026-12-28 10:50 UTC: **Follow-ups tested.**
+  - Login screen CPU with libcosmic 0003 (`COSMIC_CURSOR_BLINK=0`): the greeter compositor used no measurable CPU over 30 s at the idle login screen (was about one core).
+  - Suspend buttons hidden when logind's CanSuspend is not "yes": cosmic-greeter 0002 (login and lock screens), cosmic-applets 0003 (power menu). Login screen now shows Restart and Power off instead.
+  - Panel button crash: the 05:19 core was `cosmic-panel-button` (Launcher) panicking on `unwrap()` of a missing icon in `view()`, likely while its desktop entry was being replaced by an update. cosmic-applets 0002 falls back to the text button. Core deleted.
+  - Power menu clicked for real: Lock Screen locks; Restart opens the confirmation and restarts cleanly when the countdown ends.
+  - Install page commands on a fresh ISO install, from GitHub Pages: the desktop packages install (54 packages, no new BE), but without `driver/opensun/bochs-drm` greetd has no display and loops (black screen). With the driver: login screen and desktop come up. The website's Install page now includes the driver and says the desktop runs on QEMU/KVM standard VGA only for now.
+  - The graphical installer / live ISO is dropped (user's call).
+  - Not on GitHub Pages yet: cosmic-greeter with 0002 and cosmic-applets with 0002/0003 (local repo only).
+  - Test disks: `test/install-disk.qcow2` is now the fresh ISO install (with the desktop); the earlier dev disk is `test/install-disk-desktop.qcow2`.

@@ -1,0 +1,72 @@
+cosmic-applet-power: show the suspend button only when logind's CanSuspend
+says "yes" (asked once). OpenSun has no suspend yet, so opensun-logind
+answers "na" and the button would do nothing.
+
+diff -ruN a/cosmic-applet-power/src/lib.rs b/cosmic-applet-power/src/lib.rs
+--- a/cosmic-applet-power/src/lib.rs	2026-12-28 10:11:10.852649704 +0000
++++ b/cosmic-applet-power/src/lib.rs	2026-12-28 10:11:10.867186747 +0000
+@@ -252,21 +252,23 @@
+                 .on_press(Message::Action(PowerAction::LogOut)),
+             ];
+ 
+-            let power = row![
+-                power_buttons(
++            let mut power = row![];
++            if can_suspend() {
++                power = power.push(power_buttons(
+                     "system-suspend-symbolic",
+-                    Message::Action(PowerAction::Suspend)
+-                ),
+-                power_buttons(
++                    Message::Action(PowerAction::Suspend),
++                ));
++            }
++            let power = power
++                .push(power_buttons(
+                     "system-reboot-symbolic",
+-                    Message::Action(PowerAction::Restart)
+-                ),
+-                power_buttons(
++                    Message::Action(PowerAction::Restart),
++                ))
++                .push(power_buttons(
+                     "system-shutdown-symbolic",
+-                    Message::Action(PowerAction::Shutdown)
+-                )
+-            ]
+-            .spacing(space_m)
++                    Message::Action(PowerAction::Shutdown),
++                ))
++                .spacing(space_m)
+             .padding([0, space_m]);
+ 
+             let content = column![
+@@ -331,6 +333,28 @@
+     manager_proxy.suspend(true).await
+ }
+ 
++/// Whether logind says this system can suspend (CanSuspend is "yes"). Asked
++/// once; the suspend button is hidden otherwise (OpenSun has no suspend yet).
++fn can_suspend() -> bool {
++    static CAN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *CAN.get_or_init(|| {
++        async fn ask() -> zbus::Result<String> {
++            let connection = Connection::system().await?;
++            let reply = connection
++                .call_method(
++                    Some("org.freedesktop.login1"),
++                    "/org/freedesktop/login1",
++                    Some("org.freedesktop.login1.Manager"),
++                    "CanSuspend",
++                    &(),
++                )
++                .await?;
++            reply.body().deserialize::<String>()
++        }
++        matches!(zbus::block_on(ask()).as_deref(), Ok("yes"))
++    })
++}
++
+ async fn lock() -> zbus::Result<()> {
+     let connection = Connection::system().await?;
+     let manager_proxy = ManagerProxy::new(&connection).await?;

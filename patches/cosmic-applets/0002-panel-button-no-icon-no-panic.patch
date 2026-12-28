@@ -1,0 +1,47 @@
+cosmic-panel-button: fall back to the text button when the app has no icon
+(e.g. its desktop entry could not be read while packages were being
+updated) instead of panicking on unwrap() in view() and taking the whole
+applet process down with a core dump.
+
+diff -ruN a/cosmic-panel-button/src/lib.rs b/cosmic-panel-button/src/lib.rs
+--- a/cosmic-panel-button/src/lib.rs	2026-12-28 09:44:32.678254340 +0000
++++ b/cosmic-panel-button/src/lib.rs	2026-12-28 09:44:32.681680808 +0000
+@@ -151,25 +151,26 @@
+         // currently, panel being anchored to the left or right is a hard
+         // override for icon, later if text is updated to wrap, we may
+         // use Override::Text to override this behavior
++        // Without an icon (e.g. the desktop entry could not be read) fall back
++        // to the text button instead of panicking on the missing icon.
+         autosize::autosize(
+-            if self.desktop.icon.is_some()
+-                && matches!(
++            if let Some(icon) = self.desktop.icon.clone().filter(|_| {
++                matches!(
+                     self.core.applet.anchor,
+                     PanelAnchor::Left | PanelAnchor::Right
+-                )
+-                || matches!(self.config.force_presentation, Some(Override::Icon))
+-                || matches!(
+-                    (&self.core.applet.size, &self.config.force_presentation),
+-                    (
+-                        Size::PanelSize(PanelSize::S | PanelSize::M | PanelSize::L | PanelSize::XL),
+-                        None
++                ) || matches!(self.config.force_presentation, Some(Override::Icon))
++                    || matches!(
++                        (&self.core.applet.size, &self.config.force_presentation),
++                        (
++                            Size::PanelSize(PanelSize::S | PanelSize::M | PanelSize::L | PanelSize::XL),
++                            None
++                        )
+                     )
+-                )
+-            {
++            }) {
+                 cosmic::Element::from(
+                     self.core.applet.applet_tooltip::<Msg>(
+                         self.icon_button_from_handle(
+-                            cosmic::widget::icon::from_name(self.desktop.icon.clone().unwrap())
++                            cosmic::widget::icon::from_name(icon)
+                                 .handle(),
+                         )
+                         .on_press_down(Msg::Press),

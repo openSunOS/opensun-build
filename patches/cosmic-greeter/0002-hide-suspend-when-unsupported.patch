@@ -1,0 +1,77 @@
+Show the suspend button only when logind's CanSuspend says "yes" (asked
+once). OpenSun has no suspend yet, so opensun-logind answers "na" and the
+login and lock screens no longer offer a button that does nothing.
+
+diff -ruN a/src/greeter.rs b/src/greeter.rs
+--- a/src/greeter.rs	2026-12-28 09:24:05.559326108 +0000
++++ b/src/greeter.rs	2026-12-28 09:24:05.561561942 +0000
+@@ -756,16 +756,18 @@
+                     widget::tooltip::Position::Top
+                 ),
+             ];
++            if self.flags.logind_available && crate::logind::can_suspend() {
++                button_row = button_row.push(widget::tooltip(
++                    widget::button::custom(widget::icon::from_name("system-suspend-symbolic"))
++                        .padding(12.0)
++                        .on_press(Message::Suspend),
++                    text(fl!("suspend")),
++                    widget::tooltip::Position::Top,
++                ));
++            }
+             if self.flags.logind_available {
+                 button_row = button_row
+                     .push(widget::tooltip(
+-                        widget::button::custom(widget::icon::from_name("system-suspend-symbolic"))
+-                            .padding(12.0)
+-                            .on_press(Message::Suspend),
+-                        text(fl!("suspend")),
+-                        widget::tooltip::Position::Top,
+-                    ))
+-                    .push(widget::tooltip(
+                         widget::button::custom(widget::icon::from_name("system-reboot-symbolic"))
+                             .padding(12.0)
+                             .on_press(Message::Restart),
+diff -ruN a/src/locker.rs b/src/locker.rs
+--- a/src/locker.rs	2026-12-28 09:24:05.563569097 +0000
++++ b/src/locker.rs	2026-12-28 09:24:05.565848893 +0000
+@@ -477,7 +477,7 @@
+                     widget::tooltip::Position::Top
+                 ),
+             ];
+-            if cfg!(feature = "logind") && self.flags.logind_available {
++            if cfg!(feature = "logind") && self.flags.logind_available && crate::logind::can_suspend() {
+                 button_row = button_row.push(widget::tooltip(
+                     widget::button::custom(widget::icon::from_name("system-suspend-symbolic"))
+                         .padding(12.0)
+diff -ruN a/src/logind.rs b/src/logind.rs
+--- a/src/logind.rs	2026-12-28 09:24:05.547243202 +0000
++++ b/src/logind.rs	2026-12-28 09:24:05.553798833 +0000
+@@ -13,6 +13,28 @@
+ use crate::common;
+ use crate::locker::Message;
+ 
++/// Whether logind says this system can suspend (CanSuspend is "yes"). Asked
++/// once; the suspend button is hidden otherwise (OpenSun has no suspend yet).
++pub fn can_suspend() -> bool {
++    static CAN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *CAN.get_or_init(|| {
++        async fn ask() -> zbus::Result<String> {
++            let connection = zbus::Connection::system().await?;
++            let reply = connection
++                .call_method(
++                    Some("org.freedesktop.login1"),
++                    "/org/freedesktop/login1",
++                    Some("org.freedesktop.login1.Manager"),
++                    "CanSuspend",
++                    &(),
++                )
++                .await?;
++            reply.body().deserialize::<String>()
++        }
++        matches!(zbus::block_on(ask()).as_deref(), Ok("yes"))
++    })
++}
++
+ /// Checks whether logind (either elogind or systemd-logind) is reachable on the system bus.
+ pub fn is_available() -> bool {
+     async fn ping() -> zbus::Result<()> {
