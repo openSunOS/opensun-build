@@ -1,0 +1,22 @@
+# opensun-boot: live boot progress on the console (svc:/system/opensun/boot-view)
+# and `opensun-boot --replay`, the last boot's timeline (apps/opensun-boot).
+version=0.1.0
+fmri=system/opensun/boot
+summary="Boot progress view and boot timeline for SMF"
+url=https://github.com/openSunOS/opensun-build
+license=CDDL-1.0
+classification="System/Administration and Configuration"
+tarball=local
+sha256=SKIP
+build=custom
+build_custom() {
+  local a="$w/apps/opensun-boot"
+  (cd "$a" && CARGO_TARGET_DIR="$w/target" cargo build --release --offline) > ../build.log 2>&1 ||
+    { grep -E "^(error|warning)" -A8 ../build.log | head -60; return 1; }
+  grep -E "^warning" -A6 ../build.log | head -30 || true
+  install -Dm0555 "$w/target/release/opensun-boot" "$DESTDIR/usr/bin/opensun-boot"
+  install -d "$DESTDIR/usr/lib/opensun/bin"
+  ln -s ../../../bin/opensun-boot "$DESTDIR/usr/lib/opensun/bin/opensun-boot"
+  install -Dm0444 "$a/smf/opensun-boot-view.xml" "$DESTDIR/lib/svc/manifest/system/opensun-boot-view.xml"
+  install -Dm0555 "$a/smf/opensun-boot-view" "$DESTDIR/lib/svc/method/opensun-boot-view"
+}

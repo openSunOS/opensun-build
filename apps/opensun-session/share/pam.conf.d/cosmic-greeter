@@ -1,0 +1,6 @@
+# cosmic-greeter's screen locker runs as the user, and illumos pam_unix_auth
+# and pam_unix_account need root to read /etc/shadow: check the password with
+# the setuid helper of pam_opensun_chkpwd instead.
+cosmic-greeter	auth requisite		pam_authtok_get.so.1
+cosmic-greeter	auth required		pam_opensun_chkpwd.so.1
+cosmic-greeter	account required	pam_opensun_chkpwd.so.1

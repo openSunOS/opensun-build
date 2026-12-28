@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!DOCTYPE service_bundle SYSTEM "/usr/share/lib/xml/dtd/service_bundle.dtd.1">
+<!--
+  Merges PAM configuration fragments (/usr/share/opensun/pam.conf.d,
+  /etc/pam.conf.d) into /etc/pam.conf. Packages that install a fragment
+  restart this service.
+-->
+<service_bundle type="manifest" name="opensun-pam-conf">
+  <service name="system/opensun/pam-conf" type="service" version="1">
+    <create_default_instance enabled="true"/>
+    <single_instance/>
+    <dependency name="fs" grouping="require_all" restart_on="none" type="service">
+      <service_fmri value="svc:/system/filesystem/minimal"/>
+    </dependency>
+    <exec_method type="method" name="start"
+        exec="/lib/svc/method/opensun-pam-conf" timeout_seconds="60"/>
+    <exec_method type="method" name="refresh"
+        exec="/lib/svc/method/opensun-pam-conf" timeout_seconds="60"/>
+    <exec_method type="method" name="stop" exec=":true" timeout_seconds="60"/>
+    <property_group name="startd" type="framework">
+      <propval name="duration" type="astring" value="transient"/>
+    </property_group>
+    <stability value="Unstable"/>
+    <template>
+      <common_name><loctext xml:lang="C">PAM configuration fragments</loctext></common_name>
+    </template>
+  </service>
+</service_bundle>

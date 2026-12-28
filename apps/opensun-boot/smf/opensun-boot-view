@@ -1,0 +1,8 @@
+#!/sbin/sh
+# SMF method for svc:/system/opensun/boot-view: show boot progress on the
+# console. The viewer exits by itself once the system is up; it does nothing
+# after the first five minutes of uptime or when svc.startd logs verbosely
+# (boot -m verbose).
+. /lib/svc/share/smf_include.sh
+/usr/lib/opensun/bin/opensun-boot --console </dev/null >/dev/null 2>&1 &
+exit $SMF_EXIT_OK

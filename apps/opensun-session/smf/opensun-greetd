@@ -1,4 +1,24 @@
 #!/sbin/sh
-# SMF start method for svc:/system/opensun/greetd.
+# SMF method for svc:/system/opensun/greetd.
 . /lib/svc/share/smf_include.sh
-exec /usr/bin/greetd --config /etc/greetd/config.toml
+
+case "$1" in
+start)
+	# X11 socket directory for Xwayland (/tmp is emptied at every boot).
+	/usr/bin/mkdir -p /tmp/.X11-unix /tmp/.ICE-unix
+	/usr/bin/chmod 1777 /tmp/.X11-unix /tmp/.ICE-unix
+	exec /usr/bin/greetd --config /etc/greetd/config.toml
+	;;
+stop)
+	# $2 is the service contract. It holds greetd, the greeter and every
+	# user session it started. Ask nicely, then make sure: a session that
+	# ignores SIGTERM must not leave the service in maintenance.
+	smf_kill_contract "$2" TERM 1 10
+	[ $? -eq 2 ] && smf_kill_contract "$2" KILL 1 5
+	exit $SMF_EXIT_OK
+	;;
+*)
+	echo "usage: $0 { start | stop }" >&2
+	exit $SMF_EXIT_ERR_CONFIG
+	;;
+esac

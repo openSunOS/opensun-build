@@ -3,7 +3,7 @@
 # (cosmic-greeter, as user cosmic-greeter) on VT 7 and starts COSMIC through
 # opensun-desktop; svc:/system/opensun/cosmic-greeter-daemon serves the user
 # list. opensun-desktop also works from a console login (group staff).
-version=0.2.2
+version=0.2.4
 fmri=desktop/opensun/session
 summary="OpenSun desktop session: login screen, seatd service and opensun-desktop"
 url=https://github.com/openSunOS/opensun-build
@@ -24,6 +24,7 @@ build_custom() {
   install -Dm0444 lib/session-env $DESTDIR/usr/lib/opensun/session-env
   install -Dm0644 etc/greetd/config.toml $DESTDIR/etc/greetd/config.toml
   install -Dm0444 share/wayland-sessions/cosmic.desktop $DESTDIR/usr/share/wayland-sessions/cosmic.desktop
+  install -Dm0444 share/pam.conf.d/cosmic-greeter $DESTDIR/usr/share/opensun/pam.conf.d/cosmic-greeter
 }
 # The greeter account: password NP (cannot log in with a password, but PAM's
 # account check passes); group-list staff lets it open the seat (seatd -g staff).
@@ -32,10 +33,12 @@ user username=cosmic-greeter group=cosmic-greeter group-list=staff gcos-field="C
 dir path=var/lib/cosmic-greeter owner=cosmic-greeter group=cosmic-greeter mode=0750
 depend fmri=pkg:/library/opensun/seatd type=require
 depend fmri=pkg:/system/opensun/greetd type=require
+depend fmri=pkg:/system/opensun/pam-chkpwd type=require
 depend fmri=pkg:/desktop/cosmic/cosmic-greeter type=require
 depend fmri=pkg:/desktop/cosmic/cosmic-comp type=require
 depend fmri=pkg:/desktop/cosmic/cosmic-session type=require
 depend fmri=pkg:/driver/opensun/evdev type=require
 # COSMIC draws text with system fonts; OI has no Open Sans/Noto Sans, DejaVu covers it.
 depend fmri=pkg:/system/font/truetype/dejavu type=require'
-transforms='<transform file path=etc/greetd/config.toml -> add preserve renamenew>'
+transforms='<transform file path=etc/greetd/config.toml -> add preserve renamenew>
+<transform file path=usr/share/opensun/pam.conf.d/.* -> default restart_fmri svc:/system/opensun/pam-conf:default>'

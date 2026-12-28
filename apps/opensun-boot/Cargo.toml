@@ -1,0 +1,11 @@
+[package]
+name = "opensun-boot"
+version = "0.1.0"
+edition = "2021"
+license = "CDDL-1.0"
+description = "Live boot view and boot timeline for SMF (illumos)"
+
+[dependencies]
+
+[profile.release]
+opt-level = 2

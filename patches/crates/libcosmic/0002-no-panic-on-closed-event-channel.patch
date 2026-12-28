@@ -1,0 +1,38 @@
+Do not abort when the program instance has already finished. The winit
+runner forwards Dnd and platform-specific (Wayland) events into a channel
+whose receiver is the instance future; once the instance returns, unwrap()
+panics and, with panic=abort, dumps core. Seen on OpenSun as a crashing
+panel button (cosmic-panel-button com.system76.CosmicWorkspaces). Exit
+the event loop instead, as Control::Crash does.
+
+--- a/iced/winit/src/lib.rs	2026-12-28 04:08:28.985757948 +0000
++++ b/iced/winit/src/lib.rs	2026-12-28 04:08:28.989805935 +0000
+@@ -551,7 +551,11 @@
+                                 }
+                             }
+                             Control::Dnd(e) => {
+-                                self.sender.start_send(Event::Dnd(e)).unwrap();
++                                if self.sender.start_send(Event::Dnd(e)).is_err() {
++                                    // The instance has finished: shut down
++                                    // instead of panicking (panic=abort).
++                                    event_loop.exit();
++                                }
+                             }
+                             #[cfg(feature = "a11y")]
+                             Control::Accessibility(id, event) => {
+@@ -568,9 +572,13 @@
+                                 );
+                             }
+                             Control::PlatformSpecific(e) => {
+-                                self.sender
++                                if self
++                                    .sender
+                                     .start_send(Event::PlatformSpecific(e))
+-                                    .unwrap();
++                                    .is_err()
++                                {
++                                    event_loop.exit();
++                                }
+                             }
+                             Control::AboutToWait => {
+                                 self.sender

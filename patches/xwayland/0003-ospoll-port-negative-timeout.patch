@@ -1,0 +1,23 @@
+ospoll (event ports): wait forever when the timeout is negative.
+
+port_getn() was always given a timespec. For timeout -1 that is
+{0, -1000000}, which port_getn() rejects with EINVAL, so Xwayland on
+illumos spun at 100% CPU (poll() reports the port readable, port_getn()
+fails, repeat) and never dispatched its events.
+
+--- a/os/ospoll.c	2026-12-27 23:47:25.822286561 -0500
++++ b/os/ospoll.c	2026-12-27 23:47:25.824608599 -0500
+@@ -617,8 +617,11 @@
+     };
+ 
+     nready = 0;
+-    if (port_getn(ospoll->epoll_fd, events, MAX_EVENTS, &nget, &port_timeout)
+-        == 0) {
++    /* A negative timeout means wait forever: pass no timespec. A timespec
++     * built from -1 ms has tv_nsec < 0, port_getn() fails with EINVAL and
++     * the server spins without ever collecting its events. */
++    if (port_getn(ospoll->epoll_fd, events, MAX_EVENTS, &nget,
++                  timeout < 0 ? NULL : &port_timeout) == 0) {
+         nready = nget;
+     }
+     for (int i = 0; i < nready; i++) {

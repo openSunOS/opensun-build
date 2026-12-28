@@ -1,0 +1,26 @@
+# pam-opensun-chkpwd: lets programs that are not root (screen lockers) check
+# their own user's password: PAM module + setuid helper (apps/pam-opensun-chkpwd),
+# plus svc:/system/opensun/pam-conf, which merges packaged PAM fragments into
+# /etc/pam.conf (illumos reads no /etc/pam.d).
+version=0.1.0
+fmri=system/opensun/pam-chkpwd
+summary="PAM password check for unprivileged callers, and pam.conf fragments"
+url=https://github.com/openSunOS/opensun-build
+license=CDDL-1.0
+classification="System/Security"
+tarball=local
+sha256=SKIP
+build=custom
+build_custom() {
+  local a="$w/apps/pam-opensun-chkpwd"
+  # Own target dir: no dependencies, and no wait on the shared COSMIC one.
+  (cd "$a" && CARGO_TARGET_DIR="$w/target" cargo build --release --offline) > ../build.log 2>&1 ||
+    { grep -E "^error" -A8 ../build.log | head -40; return 1; }
+  install -Dm0555 "$w/target/release/libpam_opensun_chkpwd.so" "$DESTDIR/usr/lib/security/amd64/pam_opensun_chkpwd.so.1"
+  install -Dm4555 "$w/target/release/opensun-chkpwd" "$DESTDIR/usr/lib/opensun/bin/opensun-chkpwd"
+  install -Dm0444 "$a/smf/opensun-pam-conf.xml" "$DESTDIR/lib/svc/manifest/system/opensun-pam-conf.xml"
+  install -Dm0555 "$a/smf/opensun-pam-conf" "$DESTDIR/lib/svc/method/opensun-pam-conf"
+  mkdir -p "$DESTDIR/usr/share/opensun/pam.conf.d" "$DESTDIR/etc/pam.conf.d"
+}
+# Keep the setuid bit (the default file mode transform would not).
+transforms='<transform file path=usr/lib/opensun/bin/opensun-chkpwd$ -> set mode 4555>'

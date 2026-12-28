@@ -1,0 +1,20 @@
+[package]
+name = "pam-opensun-chkpwd"
+version = "0.1.0"
+edition = "2021"
+license = "CDDL-1.0"
+description = "PAM module and setuid helper that let unprivileged programs (screen lockers) check their own user's password on illumos"
+
+[lib]
+name = "pam_opensun_chkpwd"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "opensun-chkpwd"
+path = "src/bin/opensun-chkpwd.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 2
