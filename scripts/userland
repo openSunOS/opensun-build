@@ -183,7 +183,7 @@ install_pkgs() {
   local n fm=()
   for n in "$@"; do fm+=("pkg:/$(bash -c ". userland/$n/recipe; echo \$fmri")"); done
   $ssh "pkg publisher opensun >/dev/null 2>&1 || pkg set-publisher --search-after openindiana.org -g http://127.0.0.1:10000 opensun
-        pkg refresh opensun && pkg install --accept ${fm[*]}; rc=\$?; [ \$rc = 0 ] || [ \$rc = 4 ]" 2>&1 | tail -6
+        pkg refresh opensun && pkg install --no-backup-be --accept ${fm[*]}; rc=\$?; [ \$rc = 0 ] || [ \$rc = 4 ]" 2>&1 | tail -6
 }
 
 list() {

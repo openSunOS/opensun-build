@@ -10,6 +10,8 @@ git=https://github.com/pop-os/cosmic-greeter.git
 tag=epoch-1.12.0
 build=cargo
 # No logind/NetworkManager/UPower/systemd (journald) on illumos.
-cargo_opts="--all --no-default-features"
+# logind: the lock screen waits for opensun-logind's Lock signal (and the
+# login screen's power buttons use it); no NetworkManager or UPower on OpenSun.
+cargo_opts="--all --no-default-features --features logind"
 # install-debian: binaries and D-Bus config, without systemd sysusers/tmpfiles.
 just_install=install-debian

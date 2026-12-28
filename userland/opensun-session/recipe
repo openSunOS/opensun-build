@@ -3,7 +3,7 @@
 # (cosmic-greeter, as user cosmic-greeter) on VT 7 and starts COSMIC through
 # opensun-desktop; svc:/system/opensun/cosmic-greeter-daemon serves the user
 # list. opensun-desktop also works from a console login (group staff).
-version=0.2.4
+version=0.2.6
 fmri=desktop/opensun/session
 summary="OpenSun desktop session: login screen, seatd service and opensun-desktop"
 url=https://github.com/openSunOS/opensun-build
@@ -34,6 +34,7 @@ dir path=var/lib/cosmic-greeter owner=cosmic-greeter group=cosmic-greeter mode=0
 depend fmri=pkg:/library/opensun/seatd type=require
 depend fmri=pkg:/system/opensun/greetd type=require
 depend fmri=pkg:/system/opensun/pam-chkpwd type=require
+depend fmri=pkg:/system/opensun/logind type=require
 depend fmri=pkg:/desktop/cosmic/cosmic-greeter type=require
 depend fmri=pkg:/desktop/cosmic/cosmic-comp type=require
 depend fmri=pkg:/desktop/cosmic/cosmic-session type=require

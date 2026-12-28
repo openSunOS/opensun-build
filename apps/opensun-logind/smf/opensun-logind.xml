@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!DOCTYPE service_bundle SYSTEM "/usr/share/lib/xml/dtd/service_bundle.dtd.1">
+<!-- opensun-logind: the org.freedesktop.login1 D-Bus API (sessions, screen
+     locking, power off and reboot) that desktops expect from logind. -->
+<service_bundle type="manifest" name="opensun-logind">
+  <service name="system/opensun/logind" type="service" version="1">
+    <create_default_instance enabled="true"/>
+    <single_instance/>
+    <dependency name="dbus" grouping="require_all" restart_on="restart" type="service">
+      <service_fmri value="svc:/system/dbus:default"/>
+    </dependency>
+    <dependent name="opensun-logind_greetd" grouping="optional_all" restart_on="none">
+      <service_fmri value="svc:/system/opensun/greetd"/>
+    </dependent>
+    <exec_method type="method" name="start"
+        exec="/usr/lib/opensun/bin/opensun-logind &amp;" timeout_seconds="30"/>
+    <exec_method type="method" name="stop" exec=":kill" timeout_seconds="30"/>
+    <stability value="Unstable"/>
+    <template>
+      <common_name><loctext xml:lang="C">logind D-Bus API (org.freedesktop.login1)</loctext></common_name>
+    </template>
+  </service>
+</service_bundle>

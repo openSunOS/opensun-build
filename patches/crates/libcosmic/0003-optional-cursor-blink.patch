@@ -1,0 +1,46 @@
+COSMIC_CURSOR_BLINK=0 keeps the text input caret solid: a focused input then
+stops scheduling a redraw every 500 ms. OpenSun's login screen sets it, since
+without a GPU each blink is a full-screen software redraw (about one CPU).
+
+diff -ruN a/src/widget/text_input/input.rs b/src/widget/text_input/input.rs
+--- a/src/widget/text_input/input.rs	2026-12-28 07:37:17.769352555 +0000
++++ b/src/widget/text_input/input.rs	2026-12-28 07:37:17.782892364 +0000
+@@ -2346,12 +2346,14 @@
+             if let Some(focus) = state.is_focused.as_mut().filter(|f| f.focused) {
+                 focus.now = *now;
+ 
+-                let millis_until_redraw = CURSOR_BLINK_INTERVAL_MILLIS
++                if cursor_blinks() {
++                    let millis_until_redraw = CURSOR_BLINK_INTERVAL_MILLIS
+                     - (*now - focus.updated_at).as_millis() % CURSOR_BLINK_INTERVAL_MILLIS;
+                 shell.request_redraw_at(window::RedrawRequest::At(
+                     now.checked_add(Duration::from_millis(millis_until_redraw as u64))
+                         .unwrap_or(*now),
+                 ));
++                }
+ 
+                 shell.request_input_method(&input_method(state, text_layout, unsecured_value));
+             } else if always_active {
+@@ -2778,6 +2780,7 @@
+                     state.scroll_offset,
+                 );
+                 let is_cursor_visible = handling_dnd_offer
++                    || !cursor_blinks()
+                     || ((focus.now - focus.updated_at).as_millis() / CURSOR_BLINK_INTERVAL_MILLIS)
+                         .is_multiple_of(2);
+ 
+@@ -3458,6 +3461,14 @@
+ 
+ const CURSOR_BLINK_INTERVAL_MILLIS: u128 = 500;
+ 
++/// Whether the caret blinks. `COSMIC_CURSOR_BLINK=0` keeps it solid, so a
++/// focused text input does not redraw its window twice a second (a full-screen
++/// software redraw on a login screen without a GPU).
++fn cursor_blinks() -> bool {
++    static BLINK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *BLINK.get_or_init(|| std::env::var_os("COSMIC_CURSOR_BLINK").is_none_or(|v| v != "0"))
++}
++
+ mod platform {
+     use iced_core::keyboard;
+ 

@@ -6,4 +6,7 @@
 cd "$HOME" || cd /
 log="$HOME/greeter.log"
 [ -f "$log" ] && mv -f "$log" "$log.old"
+# A solid caret: each blink would redraw the whole login screen in software
+# (libcosmic patch 0003).
+export COSMIC_CURSOR_BLINK=0
 exec /usr/bin/dbus-run-session -- /usr/bin/cosmic-comp /usr/bin/cosmic-greeter > "$log" 2>&1 < /dev/null

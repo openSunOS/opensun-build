@@ -1,0 +1,20 @@
+[package]
+name = "opensun-logind"
+version = "0.1.0"
+edition = "2021"
+license = "CDDL-1.0"
+description = "org.freedesktop.login1 (logind) D-Bus API for illumos: sessions, locking, power off and reboot"
+
+[[bin]]
+name = "opensun-logind"
+path = "src/main.rs"
+
+[[bin]]
+name = "loginctl"
+path = "src/bin/loginctl.rs"
+
+[dependencies]
+zbus = "=5.19.0"
+
+[profile.release]
+opt-level = 2

@@ -1,6 +1,6 @@
 # OpenSun native build status
 
-Last updated 2026-12-28 06:25 UTC (Claude). ISO builds, installs, and the installed disk boots on its own with OpenSun identity throughout; installed systems update from GitHub Pages. Build VM and test VM stopped.
+Last updated 2026-12-28 09:00 UTC (Claude). ISO builds, installs, and the installed disk boots on its own with OpenSun identity throughout; installed systems update from GitHub Pages. Build VM and test VM stopped.
 
 | Milestone | Result | Evidence |
 | --- | --- | --- |
@@ -75,3 +75,11 @@ Known limits:
   - Test VM: `sun` no longer has the Primary Administrator profile.
   Still open: rebuild the other COSMIC apps (libcosmic 0002) and cosmic-settings-daemon (lock shortcut); a logind-compatible service for the power applet; the greeter compositor redraws the whole screen in software for the blinking caret (about one CPU); publish to GitHub Pages; ISO with gate 0003.
 - 2026-12-28 06:17 UTC: **On GitHub Pages**: new fastfetch sun from the user (19x44, release/name), greetd, cosmic-greeter, desktop/opensun/session 0.2.4, pam-chkpwd, opensun-boot, Xwayland with patch 0003. Existing installs get the graphical login with `pkg update`.
+- 2026-12-28 07:45 UTC: **logind for illumos; the remaining open items.**
+  - *opensun-logind* (new `system/opensun/logind`, apps/opensun-logind, Rust + zbus): `svc:/system/opensun/logind` serves the `org.freedesktop.login1` D-Bus API desktops expect from systemd-logind. Sessions are the users that run a display server or compositor (`c<uid>`; the greetd greeter user gets class `greeter`). Lock/Unlock (Manager.LockSession(s), Session.Lock) emit the session's Lock/Unlock signals; PowerOff/Reboot/Halt run `shutdown(8)` for root and users at the seat (others get AccessDenied); Inhibit hands out a descriptor; CanSuspend is `na`. Also a minimal `/usr/bin/loginctl` (lock-session, unlock-session, lock-sessions, list-sessions, list-users, poweroff, reboot).
+  - cosmic-greeter is now built with its `logind` feature: the persistent locker waits for the Lock signal instead of locking at once and exiting. Tested on the test VM: `loginctl lock-session`, Super+Escape and `Session.Lock` (what the power applet calls) lock; unlocking keeps the locker running. cosmic-session starts the locker again as upstream does (`patches/cosmic-session/0001` dropped), and the stopgap cosmic-settings-daemon patch (lock shortcut runs cosmic-greeter) is gone.
+  - Login screen CPU: libcosmic patch 0003 makes the caret blink optional (`COSMIC_CURSOR_BLINK=0`); the greeter script sets it, so the login screen no longer redraws the whole screen in software twice a second.
+  - Rebuilt with libcosmic 0002/0003: applets, app library, launcher, notifications, OSD, settings, files, edit, term, workspaces, greeter. xdg-desktop-portal-cosmic builds for the first time (`patches/xdg-desktop-portal-cosmic/0001`: shm_open instead of memfd_create).
+  - Build VM disk was full (nine pkg backup boot environments plus old scratch files): cleaned up, and `scripts/userland install` now passes `--no-backup-be`.
+  - Gate: incremental nightly with patches 0002/0003 (exit 0, 3.5 min); repo and ISO rebuilt from it.
+  - ISO rebuilt (`out/OpenSun_2026.1_x86.iso`, 506M, sha256 aaf402c0…cdcec) with the gate 0002/0003 poll fixes. Install test on a fresh 20G disk: text installer completes, the disk boots, `svcs -x` clean. Login screen CPU after patch 0003 is not measured yet (the greeter build with it is in the local repo, not yet on the test VM). The old test disk is back in place; the fresh install is `test/install-disk-fresh-iso.qcow2`. Not yet pushed or on GitHub Pages.
