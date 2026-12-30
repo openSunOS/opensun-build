@@ -1,5 +1,6 @@
 #!/bin/sh
-# SMF method for svc:/system/opensun/input (a "child" service: exec's inputd).
+# SMF method for svc:/system/opensun/input: inputd daemonizes once its evdev
+# devices exist, so the service is online only when they are.
 
 # X11 socket and named-pipe dirs: /tmp is tmpfs, so make them every boot.
 for d in /tmp/.X11-unix /tmp/.X11-pipe; do
@@ -16,4 +17,4 @@ for d in evdev bochsdrm; do
 	grep -q "^$d " /etc/name_to_major && devfsadm -i $d 2>/dev/null
 done
 
-exec /usr/lib/opensun/libexec/opensun-inputd -f
+exec /usr/lib/opensun/libexec/opensun-inputd

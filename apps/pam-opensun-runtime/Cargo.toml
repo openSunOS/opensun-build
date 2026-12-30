@@ -1,0 +1,16 @@
+[package]
+name = "pam-opensun-runtime"
+version = "0.1.0"
+edition = "2021"
+license = "CDDL-1.0"
+description = "PAM session module that gives each user a private runtime directory (XDG_RUNTIME_DIR) under /var/run/user on illumos"
+
+[lib]
+name = "pam_opensun_runtime"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+
+[profile.release]
+opt-level = 2

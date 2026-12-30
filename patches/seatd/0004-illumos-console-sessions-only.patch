@@ -1,0 +1,104 @@
+seatd/client.c: on illumos, give the seat only to clients of a local session: the
+client or an ancestor must have the console or a VT as controlling terminal.
+The socket group (staff) holds every user, SSH logins included.
+
+diff --git a/seatd/client.c b/seatd/client.c
+index dadb54f..f839565 100644
+--- a/seatd/client.c
++++ b/seatd/client.c
+@@ -19,6 +19,13 @@
+ #endif
+ 
+ #if defined(__sun)
++#include <dirent.h>
++#include <fcntl.h>
++#include <limits.h>
++#include <procfs.h>
++#include <stdio.h>
++#include <sys/mkdev.h>
++#include <sys/stat.h>
+ #include <ucred.h>
+ #endif
+ 
+@@ -88,6 +95,65 @@ static int get_peer(int fd, pid_t *pid, uid_t *uid, gid_t *gid) {
+ #endif
+ }
+ 
++#if defined(__sun)
++/*
++ * Only processes of a local session may open the seat: the client or one of
++ * its ancestors must have the console or a VT as controlling terminal. The
++ * socket's group (staff) holds every user, including ones logged in over
++ * SSH, who must not get the keyboard and screen of whoever sits at the
++ * machine. greetd sessions run on /dev/vt/7, console logins on /dev/console
++ * or /dev/vt/N; remote logins have a pts or no terminal.
++ */
++static bool on_console(pid_t pid) {
++	major_t majors[64];
++	int n = 0;
++	struct stat st;
++
++	if (stat("/dev/console", &st) == 0 && S_ISCHR(st.st_mode)) {
++		majors[n++] = major(st.st_rdev);
++	}
++	DIR *dir = opendir("/dev/vt");
++	if (dir != NULL) {
++		struct dirent *e;
++		while ((e = readdir(dir)) != NULL && n < 64) {
++			char path[PATH_MAX];
++			if (e->d_name[0] == '.') {
++				continue;
++			}
++			snprintf(path, sizeof path, "/dev/vt/%s", e->d_name);
++			if (stat(path, &st) == 0 && S_ISCHR(st.st_mode)) {
++				majors[n++] = major(st.st_rdev);
++			}
++		}
++		closedir(dir);
++	}
++
++	for (int depth = 0; pid > 1 && depth < 64; depth++) {
++		char path[64];
++		psinfo_t ps;
++		snprintf(path, sizeof path, "/proc/%d/psinfo", (int)pid);
++		int fd = open(path, O_RDONLY);
++		if (fd == -1) {
++			return false;
++		}
++		ssize_t len = read(fd, &ps, sizeof ps);
++		close(fd);
++		if (len != (ssize_t)sizeof ps) {
++			return false;
++		}
++		if (ps.pr_ttydev != PRNODEV) {
++			for (int i = 0; i < n; i++) {
++				if (major(ps.pr_ttydev) == majors[i]) {
++					return true;
++				}
++			}
++		}
++		pid = ps.pr_ppid;
++	}
++	return false;
++}
++#endif
++
+ struct client *client_create(struct server *server, int client_fd) {
+ 	uid_t uid;
+ 	gid_t gid;
+@@ -97,6 +163,15 @@ struct client *client_create(struct server *server, int client_fd) {
+ 		return NULL;
+ 	}
+ 
++#if defined(__sun)
++	if (uid != 0 && !on_console(pid)) {
++		log_errorf("Refusing client pid %d uid %d: not started from a console or VT session",
++			   (int)pid, (int)uid);
++		errno = EPERM;
++		return NULL;
++	}
++#endif
++
+ 	struct client *client = calloc(1, sizeof(struct client));
+ 	if (client == NULL) {
+ 		return NULL;

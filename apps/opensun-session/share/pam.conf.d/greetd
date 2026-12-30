@@ -1,0 +1,8 @@
+# greetd sessions (logins and the greeter): the usual session module, plus
+# pam_opensun_runtime, which makes the user's runtime directory
+# /var/run/user/<uid> as root and sets XDG_RUNTIME_DIR. Only the session stack
+# is listed; auth, account and password still use the "other" entries.
+greetd		session required	pam_unix_session.so.1
+greetd		session optional	pam_opensun_runtime.so.1
+greetd-greeter	session required	pam_unix_session.so.1
+greetd-greeter	session optional	pam_opensun_runtime.so.1

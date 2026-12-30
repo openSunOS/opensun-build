@@ -291,6 +291,28 @@ int main(int argc, char **argv) {
   if (!have_kb && !have_ms) return 1;
   if (have_kb) kb.sync_readers();
 
+  // Daemonize only now that the evdev devices exist: the SMF start method
+  // returns when the parent exits, so services that depend on
+  // opensun/input (greetd) start after the keyboard and mouse are there.
+  // A compositor started earlier would find no keyboard.
+  if (!foreground) {
+    pid_t pid = fork();
+    if (pid < 0) {
+      log(LOG_ERR, "fork: %s", std::strerror(errno));
+      return 1;
+    }
+    if (pid > 0) _exit(0);
+    setsid();
+    if (chdir("/") != 0) log(LOG_WARNING, "chdir /: %s", std::strerror(errno));
+    int null = open("/dev/null", O_RDWR);
+    if (null >= 0) {
+      dup2(null, 0);
+      dup2(null, 1);
+      dup2(null, 2);
+      if (null > 2) close(null);
+    }
+  }
+
   while (!quit) {
     pollfd p[3];
     int n = 0, ikbd = -1, iui = -1, ims = -1;

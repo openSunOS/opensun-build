@@ -4,6 +4,8 @@
   opensun-inputd: feeds the console keyboard and mouse into illumos-evdev
   (/dev/input/event*) for libinput. The start method also makes sure the
   /dev links for evdev and bochsdrm exist.
+  A contract service: inputd forks into the background once the evdev
+  devices exist, so dependents (greetd) start after them.
 -->
 <service_bundle type="manifest" name="opensun-input">
   <service name="system/opensun/input" type="service" version="1">
@@ -16,7 +18,7 @@
         exec="/lib/svc/method/opensun-input" timeout_seconds="60"/>
     <exec_method type="method" name="stop" exec=":kill" timeout_seconds="30"/>
     <property_group name="startd" type="framework">
-      <propval name="duration" type="astring" value="child"/>
+      <propval name="duration" type="astring" value="contract"/>
     </property_group>
     <stability value="Unstable"/>
     <template>

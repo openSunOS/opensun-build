@@ -2,8 +2,16 @@
 # opensun-greeter). It supplies what logind gives Linux sessions and illumos
 # lacks: a private runtime directory and the seatd libseat backend.
 
-# illumos has no /run/user: use a private directory in /tmp (tmpfs).
-: "${XDG_RUNTIME_DIR:=/tmp/runtime-$(id -u)}"
+# illumos has no /run/user. greetd sessions get /var/run/user/<uid>, made by
+# root (pam_opensun_runtime), in XDG_RUNTIME_DIR. Otherwise (a console
+# login) use that directory if it is there, else a private one in /tmp.
+if [ -z "$XDG_RUNTIME_DIR" ]; then
+	if [ -d "/var/run/user/$(id -u)" ] && [ -O "/var/run/user/$(id -u)" ]; then
+		XDG_RUNTIME_DIR=/var/run/user/$(id -u)
+	else
+		XDG_RUNTIME_DIR=/tmp/runtime-$(id -u)
+	fi
+fi
 export XDG_RUNTIME_DIR
 if [ ! -d "$XDG_RUNTIME_DIR" ]; then
 	mkdir -m 0700 "$XDG_RUNTIME_DIR" || exit 1

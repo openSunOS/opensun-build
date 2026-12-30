@@ -20,6 +20,7 @@
 
 use std::collections::HashSet;
 use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 use std::process::Command;
 use zbus::fdo;
 use zbus::message::Header;
@@ -659,7 +660,10 @@ impl User {
 
     #[zbus(property)]
     async fn runtime_path(&self) -> String {
-        format!("/tmp/runtime-{}", self.uid)
+        // Made by pam_opensun_runtime for greetd sessions; session-env falls
+        // back to /tmp/runtime-<uid> without it.
+        let run = format!("/var/run/user/{}", self.uid);
+        if Path::new(&run).is_dir() { run } else { format!("/tmp/runtime-{}", self.uid) }
     }
 
     #[zbus(property)]

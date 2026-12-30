@@ -1,0 +1,18 @@
+# pam-opensun-runtime: PAM session module that makes /var/run/user/<uid> (the
+# user's XDG_RUNTIME_DIR) as root, as logind does on Linux
+# (apps/pam-opensun-runtime). desktop/opensun/session stacks it for greetd.
+version=0.1.0
+fmri=system/opensun/pam-runtime
+summary="PAM session module: per-user runtime directory in /var/run/user"
+url=https://github.com/openSunOS/opensun-build
+license=CDDL-1.0
+classification="System/Security"
+tarball=local
+sha256=SKIP
+build=custom
+build_custom() {
+  local a="$w/apps/pam-opensun-runtime"
+  (cd "$a" && CARGO_TARGET_DIR="$w/target" cargo build --release --offline) > ../build.log 2>&1 ||
+    { grep -E "^error" -A8 ../build.log | head -40; return 1; }
+  install -Dm0555 "$w/target/release/libpam_opensun_runtime.so" "$DESTDIR/usr/lib/security/amd64/pam_opensun_runtime.so.1"
+}

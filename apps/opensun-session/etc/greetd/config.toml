@@ -1,6 +1,7 @@
 # greetd on OpenSun: the graphical login screen on VT 7 (the text console
-# stays on VT 1). Log-ins use the PAM service "greetd", which falls back to
-# the "other" entries in /etc/pam.conf.
+# stays on VT 1). Log-ins use the PAM service "greetd" (the greeter,
+# "greetd-greeter"): the session stack is in /usr/share/opensun/pam.conf.d/greetd
+# (runtime directory), everything else falls back to the "other" entries.
 
 [terminal]
 vt = 7
