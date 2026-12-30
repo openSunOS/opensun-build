@@ -1,7 +1,7 @@
 # opensun-logind: the org.freedesktop.login1 D-Bus API desktops expect from
 # systemd-logind (sessions, screen locking, power off, reboot), plus a minimal
 # loginctl. apps/opensun-logind.
-version=0.1.0
+version=0.1.1
 fmri=system/opensun/logind
 summary="logind D-Bus API (org.freedesktop.login1) and loginctl for OpenSun"
 url=https://github.com/openSunOS/opensun-build

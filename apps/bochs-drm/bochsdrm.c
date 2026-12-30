@@ -316,6 +316,8 @@ typedef struct client {
 	volatile uint_t	c_nevents;
 	l_event_vblank_t c_events[NEVENTS];
 	uint_t		c_ev_head;
+	uint64_t	c_serial;	/* unique for the life of the driver */
+	uint64_t	c_auth_master;	/* serial of the master that authenticated us */
 	kcondvar_t	c_cv;
 	struct pollhead	c_ph;
 } client_t;
@@ -339,6 +341,7 @@ static uint64_t		bd_bo_bytes;
 static bo_t		*bd_export_bo;	/* handed to the exporting thread's open */
 static kthread_t	*bd_export_thread;
 static client_t		*bd_master;
+static uint64_t		bd_next_serial = 1;
 
 static caddr_t		bd_mmio, bd_vram;
 static paddr_t		bd_mmio_pa, bd_vram_pa;
@@ -789,7 +792,9 @@ bd_open(dev_t *devp, int flag, int otyp, cred_t *cr)
 			c->c_prime_bo = bd_export_bo;
 			bd_export_bo = NULL;
 		}
-	} else if (bd_master == NULL) {
+	}
+	c->c_serial = bd_next_serial++;
+	if (m == NODE_CARD && bd_master == NULL) {
 		bd_master = c;		/* Linux: the first open is master */
 	}
 	mutex_exit(&bd_lock);
@@ -1069,6 +1074,21 @@ is_master(client_t *c)
 }
 
 /*
+ * GEM names are global and handed out in order, so GEM_OPEN (and FLINK) are
+ * only for the master and for clients it authenticated (drmAuthMagic), as on
+ * Linux: otherwise any process with a card fd could open every other
+ * session's buffers by counting names. Authentication belongs to the master
+ * that granted it, so it lapses while another master holds the card and
+ * comes back with it.
+ */
+static boolean_t
+is_authenticated(client_t *c)
+{
+	return (is_master(c) || (bd_master != NULL &&
+	    c->c_auth_master == bd_master->c_serial));
+}
+
+/*
  * One ioctl, argument already copied in to arg (size bytes); results are
  * copied back by the caller. bd_lock is held.
  */
@@ -1096,10 +1116,22 @@ drm_ioctl(client_t *c, uint_t nr, void *arg, int mode, cred_t *cr,
 		return (copyout_str(bd_unique, &u->unique_len, u->unique, mode));
 	}
 	case NR_GET_MAGIC:
-		((l_drm_auth_t *)arg)->magic = 1;
+		/* The clone id is unique among open clients; 0 is no magic. */
+		((l_drm_auth_t *)arg)->magic = (uint32_t)CLONE_ID(c->c_minor) + 1;
 		return (0);
-	case NR_AUTH_MAGIC:
+	case NR_AUTH_MAGIC: {
+		uint32_t magic = ((l_drm_auth_t *)arg)->magic;
+		client_t *ac;
+
+		if (!is_master(c))
+			return (EACCES);
+		if (magic == 0 ||
+		    (ac = ddi_get_soft_state(bd_clients, magic - 1)) == NULL ||
+		    ac->c_node != NODE_CARD)
+			return (EINVAL);
+		ac->c_auth_master = c->c_serial;
 		return (0);
+	}
 	case NR_SET_VERSION: {
 		l_drm_set_version_t *sv = arg;
 		sv->di_major = 1;
@@ -1160,6 +1192,8 @@ drm_ioctl(client_t *c, uint_t nr, void *arg, int mode, cred_t *cr,
 	case NR_GEM_FLINK: {
 		l_gem_flink_t *f = arg;
 		handle_t *h = handle_find(c, f->handle);
+		if (!is_authenticated(c))
+			return (EACCES);
 		if (h == NULL)
 			return (ENOENT);
 		f->name = h->h_bo->bo_name;
@@ -1167,7 +1201,11 @@ drm_ioctl(client_t *c, uint_t nr, void *arg, int mode, cred_t *cr,
 	}
 	case NR_GEM_OPEN: {
 		l_gem_open_t *o = arg;
-		bo_t *bo = bo_by_name(o->name);
+		bo_t *bo;
+
+		if (!is_authenticated(c))
+			return (EACCES);
+		bo = bo_by_name(o->name);
 		if (bo == NULL)
 			return (ENOENT);
 		o->handle = handle_get(c, bo);

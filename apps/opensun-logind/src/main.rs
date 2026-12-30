@@ -1,8 +1,9 @@
 // opensun-logind: the parts of systemd-logind's D-Bus API (org.freedesktop.login1)
 // that desktops use, for illumos.
 //
-// Sessions: one per user that is at the seat, i.e. runs a display server or
-// compositor (SEAT_PROGRAMS). Its id is "c<uid>" and its object is
+// Sessions: one per user that is at the seat, i.e. holds the DRM card or input
+// devices seatd hands out (a display server or
+// compositor). Its id is "c<uid>" and its object is
 // /org/freedesktop/login1/session/c<uid>. The user that greetd runs the login
 // screen as (GREETER_USER) gets class "greeter".
 //
@@ -27,10 +28,9 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedFd, OwnedObjectPath};
 use zbus::{interface, Connection};
 
-/// Programs whose owner is at the seat (display servers and compositors).
-const SEAT_PROGRAMS: &[&str] = &[
-    "cosmic-comp", "sway", "labwc", "weston", "kwin_wayland", "Hyprland", "niri", "river", "Xorg", "gnome-shell",
-];
+/// Device directories whose nodes only seatd hands out (they are 0600 root):
+/// a process that holds one of them open is the seat's display server.
+const SEAT_DEVICE_DIRS: &[&str] = &["/dev/dri", "/dev/input"];
 const GREETER_USER: &str = "cosmic-greeter";
 const SEAT: &str = "/org/freedesktop/login1/seat/seat0";
 
@@ -74,18 +74,72 @@ fn uid_of_pid(pid: u32) -> Option<u32> {
     std::fs::metadata(format!("/proc/{pid}")).ok().map(|m| m.uid())
 }
 
-/// Users that run a seat program now.
-fn seat_users() -> Vec<u32> {
+/// A user in the password database. Objects are only made for these, so
+/// callers cannot grow the daemon with made-up uids.
+fn known_user(uid: u32) -> bool {
+    uid == 0
+        || std::fs::read_to_string("/etc/passwd").is_ok_and(|p| {
+            p.lines().any(|l| l.split(':').nth(2).and_then(|f| f.parse::<u32>().ok()) == Some(uid))
+        })
+}
+
+fn known(uid: u32) -> fdo::Result<u32> {
+    if known_user(uid) {
+        Ok(uid)
+    } else {
+        Err(fdo::Error::Failed(format!("No user with uid {uid}")))
+    }
+}
+
+/// illumos 64-bit dev_t: the major number is the upper 32 bits. Clone opens
+/// (DRM, evdev) change the minor, so compare majors.
+fn major(rdev: u64) -> u64 {
+    rdev >> 32
+}
+
+/// Majors of the seat's devices (DRM cards, evdev nodes).
+fn seat_majors() -> HashSet<u64> {
     let mut out = HashSet::new();
+    for d in SEAT_DEVICE_DIRS {
+        let Ok(dir) = std::fs::read_dir(d) else { continue };
+        for e in dir.flatten() {
+            // metadata follows the /dev symlink to the /devices node.
+            if let Ok(m) = std::fs::metadata(e.path()) {
+                if m.rdev() != 0 {
+                    out.insert(major(m.rdev()));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Does PID hold one of the seat's devices open?
+fn holds_seat_device(pid: u32, majors: &HashSet<u64>) -> bool {
+    let Ok(fds) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { return false };
+    fds.flatten().any(|fd| {
+        // /proc/<pid>/fd/<n> stats as the open file itself.
+        std::fs::metadata(fd.path()).is_ok_and(|m| m.rdev() != 0 && majors.contains(&major(m.rdev())))
+    })
+}
+
+/// Users whose processes hold a seat device: the compositor that seatd gave
+/// the DRM card and input devices to. Program names prove nothing (anyone can
+/// copy a binary to ~/sway), but these device nodes are root-only and seatd
+/// only hands them to the session at the seat. Root (seatd, inputd) is
+/// left out: root is allowed everything anyway.
+fn seat_users() -> Vec<u32> {
+    let majors = seat_majors();
+    let mut out = HashSet::new();
+    if majors.is_empty() {
+        return Vec::new();
+    }
     if let Ok(dir) = std::fs::read_dir("/proc") {
         for e in dir.flatten() {
             let Ok(pid) = e.file_name().to_string_lossy().parse::<u32>() else { continue };
-            let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/path/a.out")) else { continue };
-            let Some(name) = exe.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
-            if SEAT_PROGRAMS.contains(&name.as_str()) {
-                if let Some(uid) = uid_of_pid(pid) {
-                    out.insert(uid);
-                }
+            let Some(uid) = uid_of_pid(pid) else { continue };
+            if uid != 0 && !out.contains(&uid) && holds_seat_device(pid, &majors) {
+                out.insert(uid);
             }
         }
     }
@@ -108,6 +162,7 @@ async fn caller_pid(conn: &Connection, hdr: &Header<'_>) -> fdo::Result<u32> {
 
 /// Make sure the session and user objects of UID exist.
 async fn ensure(conn: &Connection, uid: u32) -> fdo::Result<()> {
+    let uid = known(uid)?;
     let srv = conn.object_server();
     srv.at(session_path(uid), Session { uid, locked: false }).await?;
     srv.at(user_path(uid), User { uid }).await?;

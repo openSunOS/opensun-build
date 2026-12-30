@@ -2,9 +2,10 @@
 // shadow database, for PAM callers that are not root (screen lockers).
 //
 // It is the illumos counterpart of Linux's unix_chkpwd. An unprivileged
-// caller may only ask about its own account (the real uid's), and every
-// failed check costs FAIL_DELAY, so the helper is no faster an oracle than
-// the login prompt. Root may ask about any user.
+// caller may only ask about its own account (the real uid's), and its checks
+// are rate limited per uid (see Limiter): failures back off from 2 s to 30 s,
+// and killing the helper early does not skip the wait. Root may ask about
+// any user.
 //
 // See src/proto.rs for the arguments and exit codes.
 
@@ -17,6 +18,10 @@ use std::time::Duration;
 mod proto;
 
 const FAIL_DELAY: Duration = Duration::from_secs(2);
+/// Wait before a check after N failures in a row: 2 s, 4 s, ... up to 30 s.
+const MAX_BACKOFF_SECS: u64 = 30;
+/// Per-uid failure records (tmpfs: they reset at boot). Root only.
+const STATE_DIR: &str = "/var/run/opensun-chkpwd";
 
 #[repr(C)]
 struct Passwd {
@@ -48,6 +53,93 @@ extern "C" {
     fn crypt(key: *const c_char, salt: *const c_char) -> *mut c_char;
     fn time(t: *mut c_long) -> c_long;
     fn syslog(priority: c_int, format: *const c_char, ...);
+    fn flock(fd: c_int, op: c_int) -> c_int;
+}
+
+const LOCK_EX: c_int = 2;
+
+/// Rate limit for one uid's password checks.
+///
+/// The delay after a failed check alone is no limit: the caller is the
+/// helper's real uid, so it may kill the helper as soon as crypt() is done
+/// and a wrong guess is evident, and start the next guess. So the attempt is
+/// written down *before* the check, and the next check waits out the backoff
+/// first; killing the helper no longer saves any time. The lock makes
+/// parallel helpers of one uid take turns.
+struct Limiter {
+    file: std::fs::File,
+}
+
+impl Limiter {
+    fn open(uid: u32) -> Option<Limiter> {
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        use std::os::unix::io::AsRawFd;
+        let _ = std::fs::DirBuilder::new().mode(0o700).create(STATE_DIR);
+        // Only root may write there: refuse a directory that is not ours.
+        let meta = std::fs::symlink_metadata(STATE_DIR).ok()?;
+        {
+            use std::os::unix::fs::MetadataExt;
+            if !meta.is_dir() || meta.uid() != 0 || meta.mode() & 0o022 != 0 {
+                return None;
+            }
+        }
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .mode(0o600)
+            .custom_flags(0x20000) // O_NOFOLLOW (illumos)
+            .open(format!("{STATE_DIR}/{uid}"))
+            .ok()?;
+        if unsafe { flock(file.as_raw_fd(), LOCK_EX) } != 0 {
+            return None;
+        }
+        Some(Limiter { file })
+    }
+
+    /// (failures in a row, time of the last attempt)
+    fn read(&mut self) -> (u64, u64) {
+        use std::io::Seek;
+        let mut s = String::new();
+        let _ = self.file.seek(std::io::SeekFrom::Start(0));
+        let _ = self.file.read_to_string(&mut s);
+        let mut it = s.split_whitespace().map(|f| f.parse::<u64>().unwrap_or(0));
+        (it.next().unwrap_or(0), it.next().unwrap_or(0))
+    }
+
+    fn write(&mut self, failures: u64, at: u64) {
+        use std::io::{Seek, Write};
+        let _ = self.file.set_len(0);
+        let _ = self.file.seek(std::io::SeekFrom::Start(0));
+        let _ = write!(self.file, "{failures} {at}\n");
+        let _ = self.file.sync_data();
+    }
+
+    /// Wait out the backoff, then record this attempt as a failure until
+    /// it is known to have succeeded.
+    fn begin(&mut self) {
+        let (failures, last) = self.read();
+        if failures > 0 {
+            let wait = (FAIL_DELAY.as_secs() << (failures - 1).min(5)).min(MAX_BACKOFF_SECS);
+            let ready = last.saturating_add(wait);
+            let now = now_secs();
+            if ready > now {
+                std::thread::sleep(Duration::from_secs(ready - now));
+            }
+        }
+        self.write(failures.saturating_add(1), now_secs());
+    }
+
+    fn succeeded(&mut self) {
+        self.write(0, 0);
+    }
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn log(msg: &str) {
@@ -134,6 +226,23 @@ fn run() -> i32 {
     {
         return fail(proto::AUTH_ERR);
     }
+    // Unprivileged callers are rate limited; without the state file (cannot
+    // be created or locked) there is no check at all.
+    let mut limiter = None;
+    if ruid != 0 {
+        match Limiter::open(ruid) {
+            Some(mut l) => {
+                l.begin();
+                limiter = Some(l);
+            }
+            None => {
+                password.iter_mut().for_each(|b| *b = 0);
+                log("opensun-chkpwd: cannot open the rate limit state; refusing the check");
+                return fail(proto::SYSTEM_ERR);
+            }
+        }
+    }
+
     // Locked accounts, "NP" (no password) and empty fields never match.
     let ok = if locked(&hash) || hash.len() < 2 || password.contains(&0) {
         false
@@ -149,6 +258,9 @@ fn run() -> i32 {
     password.iter_mut().for_each(|b| *b = 0);
 
     if ok {
+        if let Some(l) = limiter.as_mut() {
+            l.succeeded();
+        }
         proto::OK
     } else {
         log(&format!("opensun-chkpwd: authentication failure for {user} (uid {ruid})"));

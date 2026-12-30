@@ -2,7 +2,7 @@
 # their own user's password: PAM module + setuid helper (apps/pam-opensun-chkpwd),
 # plus svc:/system/opensun/pam-conf, which merges packaged PAM fragments into
 # /etc/pam.conf (illumos reads no /etc/pam.d).
-version=0.1.0
+version=0.1.1
 fmri=system/opensun/pam-chkpwd
 summary="PAM password check for unprivileged callers, and pam.conf fragments"
 url=https://github.com/openSunOS/opensun-build

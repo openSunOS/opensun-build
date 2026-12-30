@@ -1,6 +1,6 @@
 # bochs-drm: KMS for QEMU's standard VGA (Linux DRM ABI) -> /dev/dri/card0.
 # Its /dev link is added by svc:/system/opensun/input (driver/opensun/evdev).
-version=0.1.0
+version=0.1.1
 fmri=driver/opensun/bochs-drm
 summary="KMS driver for QEMU standard VGA (bochs dispi)"
 url=https://github.com/openSunOS/opensun-build
